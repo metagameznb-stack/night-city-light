@@ -1,0 +1,8 @@
+# Godot import cache / generated imports (regenerable, large)
+godot/.godot/
+godot/**/*.import
+godot/**/*.cfg
+
+# OS
+.DS_Store
+*.log

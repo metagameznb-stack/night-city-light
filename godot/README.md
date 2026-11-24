@@ -1,0 +1,81 @@
+# NIGHT CITY LIGHT — Godot project
+
+Godot 4.7.2 project scaffold + deterministic core (M0 + M1). See `../PLAN.md`
+for the full modular build plan and estimates.
+
+## Layout
+
+```
+project.godot          # 4.3 scaffold config, nearest-neighbor pixel filter, GL compat
+scenes/main.tscn       # main scene -> core/Boot.gd (prints a seeded world fingerprint)
+scripts/
+  core/
+    Hashing.gd         # FNV-1a32 + xorshift32 (32-bit-safe; no overflow on Godot's i64)
+    RNG.gd             # deterministic PRNG stream (functional state: {"state": int})
+    SeedBank.gd        # master seed -> derived per-subsystem seeds (§2.1)
+    GameClock.gd       # deterministic in-game time (§3.3, §4.1)
+    WorldState.gd      # authoritative state store, dotted paths (§13)
+    Persistence.gd     # base state + categorized delta log, JSON round-trip (§2.1)
+    Boot.gd            # game entry point
+tests/
+  DetTest.gd           # determinism / hashing / PRNG / state authority (static verify())
+  ClockTest.gd         # time advance, day rollover, offscreen consistency
+  PersistTest.gd       # save/load round-trip + delta categories
+  SmokeMainLoop.gd     # headless orchestrator (MainLoop, writes /tmp/ncl_test_result.txt)
+```
+
+## Run the tests (headless, no display needed)
+
+```bash
+GODOT=~/tools/Godot_v4.7.2-stable_linux.x86_64
+$GODOT --headless --path godot --script res://tests/SmokeMainLoop.gd --quit-after 1
+cat /tmp/ncl_test_result.txt    # RESULT: N passed, M failed
+```
+
+`--quit-after 1` is required: on this build a `MainLoop._process` `return false`
+does **not** terminate the process (it just keeps looping). The harness does all
+work on the first `_process` call, flushes results to a file, then returns false;
+`--quit-after 1` forces the clean exit (GODOT exit code 0). Any test failure is
+reported in the RESULT line; the process still exits.
+
+## Run the game entry
+
+```bash
+$GODOT --path godot          # needs a display; loads scenes/main.tscn -> Boot.gd
+```
+
+## Design notes
+
+- **Determinism-first.** Same master seed -> identical derived seeds and PRNG
+  stream, every run. 32-bit primitives chosen so arithmetic never overflows
+  Godot's signed i64.
+- **Static / functional core.** Scripts expose `static func`s and are called on
+  the loaded script resource (`load("res://..").fn(...)`) rather than via
+  `class_name`/instances. This is what makes the whole simulation verifiable
+  headlessly before any renderer sits on top — and a future 3D port rewrites only
+  the presentation layer, never the mechanics.
+- **Authoritative state.** `WorldState` is the only writer; persistence records
+  changes as categorized deltas. The narrative LLM (§15) reads `snapshot()` only.
+- **Storage keys are strings.** JSON cannot preserve non-string dict keys, and the
+  persistence layer normalizes whole-valued floats back to ints on load
+  (`normalize()`), so a reloaded world matches the in-memory one.
+
+## Godot 4.x footguns learned (do not re-discover)
+
+These cost real time; they are now baked into the code above.
+
+1. **`//` is a comment, not integer division.** Use `/` (Godot 4 ints divide to ints).
+2. **`String.utf8()` / `ord()` / `chr()` do not exist.** Iterate chars with
+   `for c in s:` and map via a lookup table (`CODE_MAP.find(c)`).
+3. **`load()` returns untyped `Variant`.** Use `var x = obj.method()` (not `:=`)
+   for any result of a call on a load()-ed resource.
+4. **No `.instance()` on load()-ed scripts headless.** Use static functions instead.
+5. **Native statics like `FileAccess.string_to_file()` may not resolve.** Use
+   `FileAccess.open(path, mode)` + `store_string()` / `get_as_text()`.
+6. **`.tscn` needs a `uid=` on the `[gd_scene]` header**, else `ext_resource`
+   attributes fail to parse.
+7. **`MainLoop._process` `return false` does not quit headless.** Use
+   `--quit-after N` on the CLI.
+8. **`float.floor()` was removed in 4.7.x.** Use `int(v) == v`.
+9. **JSON turns every number into a float on parse.** Dicts with numeric values
+   won't `==` their int-literal originals without normalization (see `normalize()`).
