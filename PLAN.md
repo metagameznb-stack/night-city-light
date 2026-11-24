@@ -11,6 +11,7 @@
 |---|---|---|---|
 | M0 | Godot scaffold + headless tooling | ✅ done | 12/12 scripts parse; scene imports |
 | M1 | Determinism core (seeds, clock, persistence) | ✅ done | **23/23** smoke tests pass, exit 0 |
+| M2 | City topology (roads, districts, wealth, factions, utility, landmarks) | ✅ done | **38/38** smoke tests pass; cross-process byte-identical city |
 
 Full detail (scope, key spec rules, verification, estimate per module) is below.
 
@@ -86,9 +87,10 @@ Foundation (M0–M1) and generation (M2–M5) must be solid before simulation, b
 
 ### 🌆 Generation
 
-**M2 — City topology generator** *(10–16h)*
+**M2 — City topology generator** *(10–16h)* — ✅ **DONE**
 - Deterministic road grid, intersections (4 approaches, walk signals), district wealth gradients + zoning, faction HQ placement, anchor landmarks, utility feeds (§3.1, §8).
 - Verification: every intersection has 4 traversable approaches; districts have monotonic-ish wealth gradient; no overlap violations.
+- Delivered: `scripts/core/Topology.gd` + `Noise.gd`, `tests/TopologyTest.gd`. 14 assertions pass; cross-process byte-identical city (76 KB) across separate Godot runs — reproducible for save/load.
 
 **M3 — Block & building generator + interior grammar + vertical connectors** *(14–22h)*
 - Blocks stream in/out at draw range (§2.1). Buildings: basement/ground/2nd/roof (+special HQs). Interior grammar: lobby→1 room+hall, hall→≥2 rooms, **stairs never open into private rooms**, residential central-hall units, corporate reception→cubicle→exec floors (§3.2). Three connected traversal layers + skywalk/bridge endpoints; **every basement reaches a utility hub** (§3.1). Roof stairs are normal, not teleports.

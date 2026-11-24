@@ -79,3 +79,7 @@ These cost real time; they are now baked into the code above.
 8. **`float.floor()` was removed in 4.7.x.** Use `int(v) == v`.
 9. **JSON turns every number into a float on parse.** Dicts with numeric values
    won't `==` their int-literal originals without normalization (see `normalize()`).
+10. **`imax`/`imin` (int max/min) aren't globals in 4.7.x.** Add a 2-line helper
+    (GDScript has no ternary operator).
+11. **`var x :=` needs an inferrable type.** Results of calls on a `load()`-ed
+    (untyped) resource need `=`; `const` still uses `:=`.
