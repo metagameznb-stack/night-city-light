@@ -13,6 +13,7 @@
 | M1 | Determinism core (seeds, clock, persistence) | ✅ done | **23/23** smoke tests pass, exit 0 |
 | M2 | City topology (roads, districts, wealth, factions, utility, landmarks) | ✅ done | **38/38** smoke tests pass; cross-process byte-identical city |
 | M3 | Block & building generator + interior grammar + vertical connectors | ✅ done | **1508/1508** smoke tests pass; cross-process byte-identical buildings (429 KB) |
+| M4 | Utility graph + damage propagation | ✅ done | **1526/1526** smoke tests pass; cross-process byte-identical graph (719 KB) |
 
 Full detail (scope, key spec rules, verification, estimate per module) is below.
 
@@ -99,9 +100,10 @@ Foundation (M0–M1) and generation (M2–M5) must be solid before simulation, b
 - Delivered: `scripts/core/Buildings.gd` (static, deterministic geometry — no RNG), `tests/BuildingsTest.gd`. **1508/1508** smoke assertions pass; cross-process byte-identical building output (429 KB) across separate Godot runs — reproducible for save/load.
 - Key design notes: interior grammar is pure geometry so every invariant is structurally guaranteed (stairs always connect to a hall/corridor, never a private room). Basement utility backbone is a snake Hamiltonian path over the block grid → connected, degree typically 2 (occasionally 1 at path ends). Police HQ double-basement is bridged internally so *every* basement reaches the hub. Skywalks connect the top upper-floor hall of adjacent blocks across roads.
 
-**M4 — Utility graph + damage propagation** *(8–14h)*
+**M4 — Utility graph + damage propagation** *(8–14h)* — ✅ **DONE**
 - Power/data/water/heat from feeds → block hubs → building trunks → per-apartment feeds (§3.3). Cameras/elevators/security need power+data; fail-open vs fail-secure by config. Removing both power+data disables dependent e-sec. Any weapon can damage exposed utilities → graph recomputation → cascading loss; wealthy buildings may route to SAME hub for redundancy. Offscreen repair with in-world time, wealth-responsive, repeated damage resets timer (§3.3).
 - Verification: cut a link → dependents recompute deterministically off-screen; repair timers advance without player present.
+- Delivered: `scripts/core/Utilities.gd`, `tests/UtilitiesTest.gd`. **1526/1526** smoke tests pass (all 6 suites); cross-process byte-identical graph (719 KB). Skywalks cross-power adjacent trunks when they carry power+data (§3.3); wealth-responsive repair only completes once accumulation reaches a component's durability.
 
 **M5 — NPC identities, roles, schedules, business memory** *(10–16h)*
 - Ephemeral citizens spawn with block activity, schedules (AM/PM commutes), despawn on unload (§4.1). Quest/role NPCs get stable identities and can die (not immortal) (§2.2). Businesses retain stock/ownership/reputation/grievance/suspension independent of staffing; reports & clues persist after despawn; stable roles resolvable to individuals retroactively (§2.2).

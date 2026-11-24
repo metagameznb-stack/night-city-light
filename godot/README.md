@@ -17,6 +17,7 @@ scripts/
     WorldState.gd      # authoritative state store, dotted paths (§13)
     Persistence.gd     # base state + categorized delta log, JSON round-trip (§2.1)
     Buildings.gd       # per-block buildings + interior grammar + vertical connectors (M3)
+    Utilities.gd       # utility supply graph + damage propagation + repair (M4)
     Boot.gd            # game entry point
 tests/
   DetTest.gd           # determinism / hashing / PRNG / state authority (static verify())
@@ -24,6 +25,7 @@ tests/
   PersistTest.gd       # save/load round-trip + delta categories
   TopologyTest.gd      # road grid, wealth/zoning, factions, utility, landmarks
   BuildingsTest.gd     # building connectivity, interior grammar, skywalks, tunnels (M3)
+  UtilitiesTest.gd     # supply graph, cascading outages, fail-open/secure, repair (M4)
   SmokeMainLoop.gd     # headless orchestrator (MainLoop, writes /tmp/ncl_test_result.txt)
 ```
 
@@ -90,3 +92,18 @@ These cost real time; they are now baked into the code above.
     is a parse error). GDScript's `if/else` is an expression.
 13. **`Dictionary.get(key)` requires an explicit default.** `dict.get(k, null)`
     — omitting the default throws "Too few arguments".
+14. **Dictionary keys are type-sensitive.** `d[int_key]` and `d[str(key)]` are
+    DIFFERENT keys. `hub_by_block[b["id"]]` (int) vs `hub_by_block[str(nb)]`
+    (string) miss each other → "Invalid access to property '1'". Keep key types
+    consistent across the map.
+15. **`_add_comp` must inject `"broken": false`.** Only links get a `broken`
+    flag by construction; comps don't. Reading `c["broken"]` on a comp without it
+    throws. Add it in the central `_add_comp`.
+16. **Don't reset `repair_progress` unconditionally in `_repair_one`.** Reset it
+    only inside the `>= max_durability` block; otherwise every call zeroes it and
+    repair never accumulates (links stay broken forever).
+17. **Headless Godot buffers stdout.** `print()` can vanish; write fingerprints /
+    results to a file via `FileAccess` and `cat` it after the run.
+18. **Skywalks carrying power+data cross-power adjacent trunks (§3.3).** A single
+    trunk cut cannot isolate a building — the neighbor's skywalk keeps it live. To
+    force a real outage you must fully isolate (cut trunk links AND skywalk links).
