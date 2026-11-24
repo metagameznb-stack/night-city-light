@@ -1,6 +1,6 @@
 # NIGHT CITY LIGHT — Godot project
 
-Godot 4.7.2 project scaffold + deterministic core (M0 + M1). See `../PLAN.md`
+Godot 4.7.2 project scaffold + deterministic core through M3 (topology, buildings). See `../PLAN.md`
 for the full modular build plan and estimates.
 
 ## Layout
@@ -16,11 +16,14 @@ scripts/
     GameClock.gd       # deterministic in-game time (§3.3, §4.1)
     WorldState.gd      # authoritative state store, dotted paths (§13)
     Persistence.gd     # base state + categorized delta log, JSON round-trip (§2.1)
+    Buildings.gd       # per-block buildings + interior grammar + vertical connectors (M3)
     Boot.gd            # game entry point
 tests/
   DetTest.gd           # determinism / hashing / PRNG / state authority (static verify())
   ClockTest.gd         # time advance, day rollover, offscreen consistency
   PersistTest.gd       # save/load round-trip + delta categories
+  TopologyTest.gd      # road grid, wealth/zoning, factions, utility, landmarks
+  BuildingsTest.gd     # building connectivity, interior grammar, skywalks, tunnels (M3)
   SmokeMainLoop.gd     # headless orchestrator (MainLoop, writes /tmp/ncl_test_result.txt)
 ```
 
@@ -83,3 +86,7 @@ These cost real time; they are now baked into the code above.
     (GDScript has no ternary operator).
 11. **`var x :=` needs an inferrable type.** Results of calls on a `load()`-ed
     (untyped) resource need `=`; `const` still uses `:=`.
+12. **The ternary is `a if cond else b`, not `a ? cond : b`** (that C-style form
+    is a parse error). GDScript's `if/else` is an expression.
+13. **`Dictionary.get(key)` requires an explicit default.** `dict.get(k, null)`
+    — omitting the default throws "Too few arguments".

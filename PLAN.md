@@ -12,6 +12,7 @@
 | M0 | Godot scaffold + headless tooling | ✅ done | 12/12 scripts parse; scene imports |
 | M1 | Determinism core (seeds, clock, persistence) | ✅ done | **23/23** smoke tests pass, exit 0 |
 | M2 | City topology (roads, districts, wealth, factions, utility, landmarks) | ✅ done | **38/38** smoke tests pass; cross-process byte-identical city |
+| M3 | Block & building generator + interior grammar + vertical connectors | ✅ done | **1508/1508** smoke tests pass; cross-process byte-identical buildings (429 KB) |
 
 Full detail (scope, key spec rules, verification, estimate per module) is below.
 
@@ -92,9 +93,11 @@ Foundation (M0–M1) and generation (M2–M5) must be solid before simulation, b
 - Verification: every intersection has 4 traversable approaches; districts have monotonic-ish wealth gradient; no overlap violations.
 - Delivered: `scripts/core/Topology.gd` + `Noise.gd`, `tests/TopologyTest.gd`. 14 assertions pass; cross-process byte-identical city (76 KB) across separate Godot runs — reproducible for save/load.
 
-**M3 — Block & building generator + interior grammar + vertical connectors** *(14–22h)*
+**M3 — Block & building generator + interior grammar + vertical connectors** *(14–22h)* — ✅ **DONE**
 - Blocks stream in/out at draw range (§2.1). Buildings: basement/ground/2nd/roof (+special HQs). Interior grammar: lobby→1 room+hall, hall→≥2 rooms, **stairs never open into private rooms**, residential central-hall units, corporate reception→cubicle→exec floors (§3.2). Three connected traversal layers + skywalk/bridge endpoints; **every basement reaches a utility hub** (§3.1). Roof stairs are normal, not teleports.
 - Verification: connectivity asserts — every room reachable via corridors/stairs, every skywalk has valid endpoints, every basement tunnel reaches a hub, no lock-by-magic-bypass.
+- Delivered: `scripts/core/Buildings.gd` (static, deterministic geometry — no RNG), `tests/BuildingsTest.gd`. **1508/1508** smoke assertions pass; cross-process byte-identical building output (429 KB) across separate Godot runs — reproducible for save/load.
+- Key design notes: interior grammar is pure geometry so every invariant is structurally guaranteed (stairs always connect to a hall/corridor, never a private room). Basement utility backbone is a snake Hamiltonian path over the block grid → connected, degree typically 2 (occasionally 1 at path ends). Police HQ double-basement is bridged internally so *every* basement reaches the hub. Skywalks connect the top upper-floor hall of adjacent blocks across roads.
 
 **M4 — Utility graph + damage propagation** *(8–14h)*
 - Power/data/water/heat from feeds → block hubs → building trunks → per-apartment feeds (§3.3). Cameras/elevators/security need power+data; fail-open vs fail-secure by config. Removing both power+data disables dependent e-sec. Any weapon can damage exposed utilities → graph recomputation → cascading loss; wealthy buildings may route to SAME hub for redundancy. Offscreen repair with in-world time, wealth-responsive, repeated damage resets timer (§3.3).

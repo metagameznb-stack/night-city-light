@@ -19,7 +19,7 @@ func _process(_delta: float) -> bool:
 		return false
 	_done = true
 
-	var suite := ["DetTest", "ClockTest", "PersistTest", "TopologyTest"]
+	var suite := ["DetTest", "ClockTest", "PersistTest", "TopologyTest", "BuildingsTest"]
 	var total_pass := 0
 	var total_fail := 0
 	var block := ""
