@@ -21,6 +21,7 @@ scripts/
     NPCs.gd            # NPC identities, roles, schedules, business memory (M5)
     Nav.gd             # 3-layer nav graph + A* pathfinding + damage re-routing (M6)
     Awareness.gd       # dispositions, morale, memory, retreat, alliances (M7)
+    Combat.gd          # HP, weapon outcomes, armour, cyberware, status, cover/suppression (M8)
     Boot.gd            # game entry point
 tests/
   DetTest.gd           # determinism / hashing / PRNG / state authority (static verify())
