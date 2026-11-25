@@ -1,6 +1,6 @@
 # NIGHT CITY LIGHT — Godot project
 
-Godot 4.7.2 project scaffold + deterministic core through M5 (topology, buildings, utilities, NPCs). See `../PLAN.md`
+Godot 4.7.2 project scaffold + deterministic core through M6 (topology, buildings, utilities, NPCs, navigation). See `../PLAN.md`
 for the full modular build plan and estimates.
 
 ## Layout
@@ -19,6 +19,7 @@ scripts/
     Buildings.gd       # per-block buildings + interior grammar + vertical connectors (M3)
     Utilities.gd       # utility supply graph + damage propagation + repair (M4)
     NPCs.gd            # NPC identities, roles, schedules, business memory (M5)
+    Nav.gd             # 3-layer nav graph + A* pathfinding + damage re-routing (M6)
     Boot.gd            # game entry point
 tests/
   DetTest.gd           # determinism / hashing / PRNG / state authority (static verify())
@@ -28,6 +29,7 @@ tests/
   BuildingsTest.gd     # building connectivity, interior grammar, skywalks, tunnels (M3)
   UtilitiesTest.gd     # supply graph, cascading outages, fail-open/secure, repair (M4)
   NPCsTest.gd          # identities, roles, schedules, business memory, despawn (M5)
+  NavTest.gd           # 3-layer graph, A*, layer transitions, damage re-routing (M6)
   SmokeMainLoop.gd     # headless orchestrator (MainLoop, writes /tmp/ncl_test_result.txt)
 ```
 
@@ -125,3 +127,18 @@ These cost real time; they are now baked into the code above.
 22. **Faction membership can cover multiple occupancies (§2.2).** `gang_0`
     affiliation matches both gang members *and* ghetto fixers — scope role
     resolution by occupation when a test needs only one.
+23. **A `-> Array` function cannot `return null`.** Returning `null` from a
+    function annotated `-> Array` throws "Trying to return Nil from Array" at
+    runtime. Annotate the pathfinding accessor as an untyped `Variant` return
+    (drop `-> Array`) so `null` legitimately signals "no path"; callers test
+    `path == null`.
+24. **`OS.get_cmd_line_args()` does not exist in Godot 4.7.2.** Cross-process
+    determinism probes can't read CLI tags this way — use a fixed output path and
+    run the script in two separate processes, then byte-compare the files.
+25. **`Dictionary.keys()` is untyped.** `var k := dict.keys()` fails "Cannot
+    infer the type" — use `var k = dict.keys()`. Same for any `load()`-ed method
+    result (§3); only literal initializers qualify for `:=`.
+26. **Connectors are the only cross-floor edges.** Doors, tunnels and skywalks
+    all stay within a single floor level, so blocking *every* vertical connector
+    traps each floor — use that as the layer-transition invariant rather than
+    assuming a specific building has a single stair.

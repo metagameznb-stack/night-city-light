@@ -15,6 +15,7 @@
 | M3 | Block & building generator + interior grammar + vertical connectors | ✅ done | **1508/1508** smoke tests pass; cross-process byte-identical buildings (429 KB) |
 | M4 | Utility graph + damage propagation | ✅ done | **1526/1526** smoke tests pass; cross-process byte-identical graph (719 KB) |
 | M5 | NPC identities, roles, schedules, business memory | ✅ done | **1568/1568** smoke tests pass; cross-process byte-identical NPC state (1.36 MB) |
+| M6 | Navigation across 3 layers + pathfinding guarantees | ✅ done | **1594/1594** smoke tests pass; cross-process byte-identical nav graph (A*, optimal + re-routing) |
 
 Full detail (scope, key spec rules, verification, estimate per module) is below.
 
@@ -113,9 +114,12 @@ Foundation (M0–M1) and generation (M2–M5) must be solid before simulation, b
 
 ### ⚔ Simulation
 
-**M6 — Navigation across 3 layers + pathfinding guarantees** *(12–20h)*
-- Pathing over basement/ground/skywork with connector edges; movement + cover logic updates immediately when cover/pathways break (§3.3). Layer transitions via stairs/bridges/elevators.
-- Verification: A*/navmesh path exists between any two connected points; broken cover/pathway re-routes instantly.
+**M6 — Navigation across 3 layers + pathfinding guarantees** *(12–20h)* — ✅ **DONE**
+- Integrated 3-layer graph from Topology+Buildings: basement/tunnel backbone, street/ground floors, elevated skywalks. Nodes = rooms; edges = door adjacency + vertical connectors (stair/elevator) + skywalks + tunnels, each weighted by Euclidean room-center distance. A* with straight-line heuristic (admissible + consistent) ⇒ optimal paths; Dijkstra cross-check confirms optimality.
+- Layer transitions via connectors: doors/tunnels/skywalks stay within a floor, so blocking every connector traps each floor (§3.2). Skywalks cross-link upper floors across roads; tunnels cross-link basements to every block hub (§3.1).
+- Broken cover/pathways immediately update movement (§3.3): live node/edge blocking — A* avoids blocked rooms and re-routes, or returns null when the graph is genuinely cut; unblocking restores.
+- Verification: A* path exists between connected points; cost == Dijkstra optimum; admissible (≥ straight-line); completeness (null iff disconnected); every building interior reachable from its lobby; all basements one component; all skywalks+tunnels valid; layer transitions used; damage re-routes/blocks and unblock restores.
+- Delivered: `scripts/core/Nav.gd`, `tests/NavTest.gd`. **1594/1594** smoke tests pass (all 8 suites); nav graph cross-process byte-identical. Deterministic geometry (no RNG). Binary min-heap A* with deterministic tie-break keeps paths reproducible.
 
 **M7 — Awareness, temperature, disposition + group combat coordination** *(10–16h)*
 - Temperature (alertness) rises with threats, decays when safe; disposition (aggression/courage/fear/loyalty) drives response, not temperature alone (§4.2). Low→cover/investigate/help; high→pursue/confront/ram. Sense Motive to read intent. Info exchange needs comms (outages interrupt, radios may work) (§4.2). Group coord: same police/gang/corp cooperate; morale collapses near/below 50%; retreat/floor/surrender to police only (§4.3).
