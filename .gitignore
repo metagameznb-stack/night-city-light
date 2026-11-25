@@ -6,3 +6,6 @@ godot/**/*.cfg
 # OS
 .DS_Store
 *.log
+
+# Godot auto-generated resource IDs (regenerated on load)
+*.uid
