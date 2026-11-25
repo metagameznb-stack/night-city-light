@@ -33,6 +33,10 @@ const TIER_ALERT := 2
 const TIER_CRITICAL := 3
 # magnitude raised on each present LE npc when a hub is tampered with (§6 enforcement)
 const THREAT_MAGNITUDE := 0.30
+# damage applied to each data link on a utilities cut; a tech crew / safe time
+# reverses it (DATA_REPAIR_PER_HOUR per in-game hour) once exhausted -> data restored
+const DATA_CUT_DAMAGE := 3.0
+const DATA_REPAIR_PER_HOUR := 1.5
 
 # content tags per tier — the "lore/data/ledger" flavor a terminal yields
 const _TAGS := {
@@ -204,15 +208,17 @@ static func _sec(d: Dictionary, out: Dictionary, r: Dictionary) -> Dictionary:
 	return out
 
 # Utilities control — surgical DATA cut, per the design (§6): hacking the block
-# hub strips "data" from every link delivering into the block and re-propagates, so
-# every data-dependent device (cameras, electronic sec, elevators, alarms) goes
-# dark while power-only devices (street lights, HVAC) stay lit. Power is NOT cut —
-# this is the stealthy netrunner play, not a loud blackout.
+# hub strips "data" from every link delivering into the block, tagging each with
+# damage so a tech crew / safe time can reverse it, then re-propagates. This blinds
+# every data-dependent device (cameras, electronic sec, elevators, alarms) while
+# power-only devices (street lights, HVAC) stay lit. Power is NOT cut — the
+# stealthy netrunner play, not a loud blackout. Reversible via repair_block_data().
 static func _hub(d: Dictionary, out: Dictionary, r: Dictionary, g: Dictionary) -> Dictionary:
 	var bid = d["block_id"]
 	var has_graph = g.has("links") and g.has("comp_by_id")
 	if not r["success"]:
 		out["cut"] = []
+		out["links_severed"] = []
 		out["intrusion_delta"] = 2 if r["rank"] == "critical_fail" else 1
 		out["backlash"] = (r["rank"] == "critical_fail")
 		return out
@@ -220,8 +226,9 @@ static func _hub(d: Dictionary, out: Dictionary, r: Dictionary, g: Dictionary) -
 	out["controlled"] = true
 	if not has_graph:
 		out["cut"] = []
+		out["links_severed"] = []
 		return out
-	# snapshot which block-0 data-devices are already up, so we report only what THIS
+	# snapshot which block data-devices are already up, so we report only what THIS
 	# hack newly blinds
 	var before := {}
 	for did in g["device_ids"]:
@@ -230,12 +237,8 @@ static func _hub(d: Dictionary, out: Dictionary, r: Dictionary, g: Dictionary) -
 			continue
 		if c.get("requires", []).has("data"):
 			before[did] = c.get("outage", false)
-	# strip "data" from every link delivering into the block, then propagate
-	var links_cut := 0
-	for lk in g["links"]:
-		if lk["carries"].has("data") and str(g["comp_by_id"][lk["to"]].get("block")) == str(bid):
-			lk["carries"].erase("data")
-			links_cut += 1
+	# sever the block's data path (strip + tag damage), then propagate
+	var severed = _sever_block_data(g, bid)
 	_utilities().propagate(g)
 	# collect newly-blinded data-devices
 	var cut := []
@@ -246,9 +249,42 @@ static func _hub(d: Dictionary, out: Dictionary, r: Dictionary, g: Dictionary) -
 		if c.get("requires", []).has("data") and c.get("outage", false) and not before.get(did, false):
 			cut.append(did)
 	out["cut"] = cut
-	out["links_cut"] = links_cut
+	out["links_severed"] = severed
 	out["intrusion_delta"] = 0 if out["silenced"] else 1
 	return out
+
+# Strip "data" from every link delivering into a block and tag each with damage, so
+# the cut is tracked and reversible. The base Utilities model can't express a
+# data-only cut, so the damage rides a private field and propagate handles the rest.
+# Returns the severed link ids.
+static func _sever_block_data(g: Dictionary, bid) -> Array:
+	var severed := []
+	for lk in g["links"]:
+		if lk["carries"].has("data") and str(g["comp_by_id"][lk["to"]].get("block")) == str(bid):
+			lk["carries"].erase("data")
+			lk["_data_damage"] = lk.get("_data_damage", 0.0) + DATA_CUT_DAMAGE
+			severed.append(lk["id"])
+	return severed
+
+# Reverse a utilities data-cut (§6): a tech crew or safe offscreen time eats the
+# tagged damage at DATA_REPAIR_PER_HOUR per in-game hour; once a link's damage is
+# exhausted its data path is restored and re-propagation returns power+data to the
+# devices it was blinding. Returns the restored link ids.
+static func repair_block_data(g: Dictionary, bid, hours) -> Array:
+	var restored := []
+	for lk in g["links"]:
+		if str(g["comp_by_id"][lk["to"]].get("block")) != str(bid):
+			continue
+		var dmg = lk.get("_data_damage", 0.0)
+		if dmg <= 0:
+			continue
+		lk["_data_damage"] = max(0.0, dmg - DATA_REPAIR_PER_HOUR * hours)
+		if lk["_data_damage"] <= 0.0 and not lk["carries"].has("data"):
+			lk["carries"].append("data")
+			restored.append(lk["id"])
+	if restored.size() > 0:
+		_utilities().propagate(g)
+	return restored
 
 # --- intrusion + network alertness (§6: repeated intrusion raises alertness) -
 
@@ -294,8 +330,9 @@ static func dispatch_response(hreg: Dictionary, st: Dictionary, npc_state: Dicti
 					_awareness().add_threat(st, n["id"], THREAT_MAGNITUDE)
 				le.append(str(n["id"]))
 	response["escorting"] = le
-	# a repair crew is dispatched to restore the cut data path
-	response["crew"] = [{"role": "tech_team", "purpose": "restore_data"}]
+	# a repair crew is dispatched to restore the cut data path (§6: damage is reversal)
+	response["crew"] = [{"role": "tech_team", "purpose": "restore_data",
+		"repair_rate": DATA_REPAIR_PER_HOUR}]
 	response["dispatched"] = true
 	response["reason"] = "hub tamper raised block alertness to tier " + str(net["tier"])
 	# persist the owner trail (§2.2) so it survives witness despawn

@@ -153,6 +153,20 @@ static func verify() -> Dictionary:
 		"security": 0.0, "controlled": false, "intrusions": 0, "alert": 0}
 	var r_hub2 = H.hack(ss, {"seed": reg["seed"], "devices": [hubc2], "by_id": {"hc2": hubc2}}, "hc2", rich)
 	TOP.call("utilities control without a graph is software-only (no physical cut)", r_hub2["controlled"] and r_hub2["cut"].size() == 0)
+	# a power-only device in the same block should stay lit during the data cut
+	var sl_id = ""
+	for did in g["device_ids"]:
+		if g["comp_by_id"][did]["device"] == "street_light" and g["comp_by_id"][did]["block"] == bid:
+			sl_id = did
+			break
+	if sl_id != "":
+		TOP.call("power-only street light stays lit during a surgical data cut", U.device_state(g, sl_id) == "on")
+	# the cut is REVERSIBLE: a tech crew repairs the severed data links over time
+	var restored = H.repair_block_data(g, bid, 4.0)  # 4h x 1.5/h = 6 > 3 damage/link
+	TOP.call("repair_block_data restores the severed links", restored.size() > 0)
+	TOP.call("camera data is restored after repair", U.device_state(g, cam_id) == "on")
+	if sl_id != "":
+		TOP.call("street light stays on after repair", U.device_state(g, sl_id) == "on")
 
 	# ========================================================================
 	# 4. INTRUSION + NETWORK ALERTNESS (§6)
