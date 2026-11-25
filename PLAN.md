@@ -16,6 +16,7 @@
 | M4 | Utility graph + damage propagation | ✅ done | **1526/1526** smoke tests pass; cross-process byte-identical graph (719 KB) |
 | M5 | NPC identities, roles, schedules, business memory | ✅ done | **1568/1568** smoke tests pass; cross-process byte-identical NPC state (1.36 MB) |
 | M6 | Navigation across 3 layers + pathfinding guarantees | ✅ done | **1594/1594** smoke tests pass; cross-process byte-identical nav graph (A*, optimal + re-routing) |
+| M7 | Awareness: dispositions, temperature, morale, retreat, alliances | ✅ done | **1635/1635** smoke tests pass; cross-process byte-identical awareness layer (202 KB fingerprint) |
 
 Full detail (scope, key spec rules, verification, estimate per module) is below.
 
@@ -121,9 +122,10 @@ Foundation (M0–M1) and generation (M2–M5) must be solid before simulation, b
 - Verification: A* path exists between connected points; cost == Dijkstra optimum; admissible (≥ straight-line); completeness (null iff disconnected); every building interior reachable from its lobby; all basements one component; all skywalks+tunnels valid; layer transitions used; damage re-routes/blocks and unblock restores.
 - Delivered: `scripts/core/Nav.gd`, `tests/NavTest.gd`. **1594/1594** smoke tests pass (all 8 suites); nav graph cross-process byte-identical. Deterministic geometry (no RNG). Binary min-heap A* with deterministic tie-break keeps paths reproducible.
 
-**M7 — Awareness, temperature, disposition + group combat coordination** *(10–16h)*
+**M7 — Awareness, temperature, disposition + group combat coordination** *(10–16h)* — ✅ **DONE**
 - Temperature (alertness) rises with threats, decays when safe; disposition (aggression/courage/fear/loyalty) drives response, not temperature alone (§4.2). Low→cover/investigate/help; high→pursue/confront/ram. Sense Motive to read intent. Info exchange needs comms (outages interrupt, radios may work) (§4.2). Group coord: same police/gang/corp cooperate; morale collapses near/below 50%; retreat/floor/surrender to police only (§4.3).
-- Verification: temperature accumulate/decay curves; group morale recalc on reinforcement; faction-coordination in sim drives.
+- Verification: disposition baselines per faction (police low-fear/high-loyalty, corp, gang high-aggression, civilians); temperature accumulate/decay; morale state machine (steady→shaken→collapsing→rout) with panic threshold; group morale recalc on reinforcement; retreat/surrender decisions; alliance coordination; determinism (same seed → byte-identical across 2 processes, 202 KB).
+- Delivered: `scripts/core/Awareness.gd`, `tests/AwarenessTest.gd`. **1635/1635** smoke tests pass. `read_intent`/`response_for`/`can_communicate` drive the narrative LLM feed (§15.1); disposition is the anchor for Sense Motive and faction-coordination.
 
 **M8 — Combat, HP, armour, cyberware, status effects, cover & suppression** *(16–26h)*
 - Player 3 core HP; NPCs fall in 1–2 hits. Weapon outcome matrix: unarmed/blunt 1 nonlethal, knife 1 lethal, sword 2; small arms 1 (50% fatal on down vs KO), long arms 1/2 headshot lethal, heavy 2 (rare 3, always lethal on down even through nonlethal armour) (§5.1). Explosions: fixed damage no falloff, chain on heavy hits. Single burst = one resolution sequence with partial hits + suppression (§5.1). Armour tiers 1–5 with budget allocation, nonlethal conversion rules, repair kits (§5.2). Cyberware + repair docks (§5.2). Status: stun/daze→unconscious; poison (max HP −1/day, cure chain, 50/50 death roll at 0); burn (1d/30s, self-extinguish schedule, water); electrical (1d/30s, hits cyber first, no stun) (§5.3). Accuracy factors + cover + suppression degrades cover only for heavy weapons (§5.1).

@@ -1,6 +1,6 @@
 # NIGHT CITY LIGHT — Godot project
 
-Godot 4.7.2 project scaffold + deterministic core through M6 (topology, buildings, utilities, NPCs, navigation). See `../PLAN.md`
+Godot 4.7.2 project scaffold + deterministic core through M7 (topology, buildings, utilities, NPCs, navigation, awareness). See `../PLAN.md`
 for the full modular build plan and estimates.
 
 ## Layout
@@ -20,6 +20,7 @@ scripts/
     Utilities.gd       # utility supply graph + damage propagation + repair (M4)
     NPCs.gd            # NPC identities, roles, schedules, business memory (M5)
     Nav.gd             # 3-layer nav graph + A* pathfinding + damage re-routing (M6)
+    Awareness.gd       # dispositions, morale, memory, retreat, alliances (M7)
     Boot.gd            # game entry point
 tests/
   DetTest.gd           # determinism / hashing / PRNG / state authority (static verify())
@@ -30,6 +31,7 @@ tests/
   UtilitiesTest.gd     # supply graph, cascading outages, fail-open/secure, repair (M4)
   NPCsTest.gd          # identities, roles, schedules, business memory, despawn (M5)
   NavTest.gd           # 3-layer graph, A*, layer transitions, damage re-routing (M6)
+  AwarenessTest.gd     # dispositions, morale, memory, retreat, alliances (M7)
   SmokeMainLoop.gd     # headless orchestrator (MainLoop, writes /tmp/ncl_test_result.txt)
 ```
 
@@ -142,3 +144,10 @@ These cost real time; they are now baked into the code above.
     all stay within a single floor level, so blocking *every* vertical connector
     traps each floor — use that as the layer-transition invariant rather than
     assuming a specific building has a single stair.
+27. **`{"a","b"}` is a DICTIONARY literal, not an Array, in Godot 4.7.2.** A brace
+    with only strings/numbers and no `key: value` pair errors "Expected ':' or '='
+    after dictionary key" (it wants `{"a":0,"b":0}`). Use square brackets `["a","b"]`
+    for arrays; `.has(v)`/`.size()` need an Array literal.
+28. **A `var x = func(): ...` is a Callable, not a callable.** Invoke with
+    `x.call(...)` — bare `x(...)` throws "Function 'x()' not found". Prefer inlining
+    the body over a one-call helper rather than juggling a Callable local.
