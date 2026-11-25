@@ -14,6 +14,7 @@
 | M2 | City topology (roads, districts, wealth, factions, utility, landmarks) | ✅ done | **38/38** smoke tests pass; cross-process byte-identical city |
 | M3 | Block & building generator + interior grammar + vertical connectors | ✅ done | **1508/1508** smoke tests pass; cross-process byte-identical buildings (429 KB) |
 | M4 | Utility graph + damage propagation | ✅ done | **1526/1526** smoke tests pass; cross-process byte-identical graph (719 KB) |
+| M5 | NPC identities, roles, schedules, business memory | ✅ done | **1568/1568** smoke tests pass; cross-process byte-identical NPC state (1.36 MB) |
 
 Full detail (scope, key spec rules, verification, estimate per module) is below.
 
@@ -105,9 +106,10 @@ Foundation (M0–M1) and generation (M2–M5) must be solid before simulation, b
 - Verification: cut a link → dependents recompute deterministically off-screen; repair timers advance without player present.
 - Delivered: `scripts/core/Utilities.gd`, `tests/UtilitiesTest.gd`. **1526/1526** smoke tests pass (all 6 suites); cross-process byte-identical graph (719 KB). Skywalks cross-power adjacent trunks when they carry power+data (§3.3); wealth-responsive repair only completes once accumulation reaches a component's durability.
 
-**M5 — NPC identities, roles, schedules, business memory** *(10–16h)*
+**M5 — NPC identities, roles, schedules, business memory** *(10–16h)* — ✅ **DONE**
 - Ephemeral citizens spawn with block activity, schedules (AM/PM commutes), despawn on unload (§4.1). Quest/role NPCs get stable identities and can die (not immortal) (§2.2). Businesses retain stock/ownership/reputation/grievance/suspension independent of staffing; reports & clues persist after despawn; stable roles resolvable to individuals retroactively (§2.2).
 - Verification: business state survives NPC turnover; clue→role binding resolves even after witness despawn.
+- Delivered: `scripts/core/NPCs.gd`, `tests/NPCsTest.gd`. **1568/1568** smoke tests pass (all 7 suites). NPC state is cross-process byte-identical (1.36 MB). §2.1 independent sub-seed ("npcs", per-block) keeps NPC generation from reshuffling geography/architecture/utility. Role resolution matches by occupation, faction, block, and traits. Gang affiliation (faction `gang_0`) covers both gang members *and* ghetto fixers (§2.2) — vehicle attachment is scoped to actual gang members.
 
 ### ⚔ Simulation
 

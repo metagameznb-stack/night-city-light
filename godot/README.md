@@ -1,6 +1,6 @@
 # NIGHT CITY LIGHT — Godot project
 
-Godot 4.7.2 project scaffold + deterministic core through M3 (topology, buildings). See `../PLAN.md`
+Godot 4.7.2 project scaffold + deterministic core through M5 (topology, buildings, utilities, NPCs). See `../PLAN.md`
 for the full modular build plan and estimates.
 
 ## Layout
@@ -18,6 +18,7 @@ scripts/
     Persistence.gd     # base state + categorized delta log, JSON round-trip (§2.1)
     Buildings.gd       # per-block buildings + interior grammar + vertical connectors (M3)
     Utilities.gd       # utility supply graph + damage propagation + repair (M4)
+    NPCs.gd            # NPC identities, roles, schedules, business memory (M5)
     Boot.gd            # game entry point
 tests/
   DetTest.gd           # determinism / hashing / PRNG / state authority (static verify())
@@ -26,6 +27,7 @@ tests/
   TopologyTest.gd      # road grid, wealth/zoning, factions, utility, landmarks
   BuildingsTest.gd     # building connectivity, interior grammar, skywalks, tunnels (M3)
   UtilitiesTest.gd     # supply graph, cascading outages, fail-open/secure, repair (M4)
+  NPCsTest.gd          # identities, roles, schedules, business memory, despawn (M5)
   SmokeMainLoop.gd     # headless orchestrator (MainLoop, writes /tmp/ncl_test_result.txt)
 ```
 
@@ -107,3 +109,19 @@ These cost real time; they are now baked into the code above.
 18. **Skywalks carrying power+data cross-power adjacent trunks (§3.3).** A single
     trunk cut cannot isolate a building — the neighbor's skywalk keeps it live. To
     force a real outage you must fully isolate (cut trunk links AND skywalk links).
+19. **GDScript closures capture value types by copy but reference types by
+    reference.** A `var TOP = func(msg, cond): ...` lambda that does `passed += 1`
+    will NOT update an outer `var passed = 0` (int reassignment is lost); a shared
+    `Dictionary` counter mutated inside the lambda DOES propagate. Route counters
+    through a `stats = {"passed":0,"failed":0}` Dictionary.
+20. **Static methods on a `load()`-ed script take the state dict as their first
+    argument.** Call `N.method(state, ...)` — do NOT call them as instance methods
+    on the state object (`state.method()`), and do not use string-keyed
+    `state["method"]()` on a base that isn't the script class.
+21. **Every role NPC (owners included) needs a `schedule` + registered stable
+    role.** `location_at()` and retroactive `resolve_role()` read these; an owner
+    created without a schedule throws "Invalid access ... 'schedule'". Owners are
+    also quest roles (§2.2) so they must be appended to the roles index.
+22. **Faction membership can cover multiple occupancies (§2.2).** `gang_0`
+    affiliation matches both gang members *and* ghetto fixers — scope role
+    resolution by occupation when a test needs only one.
