@@ -249,16 +249,14 @@ Foundation (M0–M1) and generation (M2–M5) must be solid before simulation, b
 
 Then layer: M10 economy + M11 crime + M12 vehicles → a living district. Then M13/14/15 property/quests/LLM → persistent story. Then M17 UI, M18 integration, M19 balance, M20 QA → polished.
 
-## 6. Open decisions I need from you (only these block fast progress)
+## 6. Decisions (resolved) — these no longer block progress
 
-1. **Perspective:** 2D top-down (cheapest, fastest to fill the world) vs 2.5D isometric (nicer vertical reads) — or leave for M16 and prototype in plain 2D now?
-2. **Scope guardrail:** the spec leaves Property-economy (M13), Quest grammar details (M14), faction strategy (P1), and balancing (P1/P2) *open*. Confirm you're OK building the persistence hooks now and deferring the deep design to the later phases?
-3. **First milestone:** start at **M0 + M1** (deterministic scaffold + seed/time/persist)? That's the load-bearing foundation every other module streams off.
-
----
+1. ✅ **Perspective: 2D top-down**, tested first (cheapest to fill the world, simplest projection to verify headlessly; isometric reserved for polish later). Gates only the *presentation* of M16's draw node and M17's HUD — the streaming/camera core (§2.1) is perspective-agnostic and already done.
+2. ✅ **Scope guardrail accepted:** persistence hooks built now, deep economy/quest/faction design deferred to P1/P2.
+3. ✅ **First milestone started** at M0 + M1 and has since run through **M16** (topology → rendering/streaming).
 
 ## 7. Next step (my recommendation)
 
-Start **M0 + M1** now: Godot 4.x project, nearest-neighbor blocky render target, dummy-driver smoke harness, master-seed → derived-seed RNG, in-game clock, and a save/load delta core — all headlessly verified. That gives you a *deterministic, reproducible foundation* before any art or gameplay is layered on, exactly the order this spec rewards (§2.1, §13).
+Start **M17 UI/HUD** next (8–14h): with 2D top-down confirmed, the HUD is a screen-space overlay (HP/heat/money, inventory, comms, map, dialogue/quest log, search/hack progress bars) over the top-down view. Verification is headless: read HUD state each tick and assert the right panel is active; input via keymap (not `chr()`).
 
-Tell me to go and I'll scaffold it and come back with a runnable deterministic core. ◕‿◕
+Tell me to go and I'll scaffold it. ◕‿◕
