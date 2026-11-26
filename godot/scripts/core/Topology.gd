@@ -308,14 +308,15 @@ static func _build_landmarks(city: Dictionary, seed: int) -> void:
 			by_zone[b["zoning"]] = []
 		by_zone[b["zoning"]].append(b)
 
-	var hospital_block = _blocks_by_zone(city, "residential")[0]
-	var arcade_block = _blocks_by_zone(city, "commercial")[0]
-	var landmark_defs := [
-		{"type": "hospital", "block_ref": [hospital_block]},
-		{"type": "arcade", "block_ref": [arcade_block]},
-	]
+	var res = _blocks_by_zone(city, "residential")
+	var com = _blocks_by_zone(city, "commercial")
+	var landmark_defs := []
+	if res.size() > 0:
+		landmark_defs.append({"type": "hospital", "block_ref": [res[0]]})
+	if com.size() > 0:
+		landmark_defs.append({"type": "arcade", "block_ref": [com[0]]})
 	var corp = by_zone.get("corporate", [])
-	var pol = by_zone.get("residential", []) + by_zone.get("commercial", [])
+	var pol = res + com
 	if corp.size() > 0:
 		landmark_defs.append({"type": "corporate_tower", "block_ref": corp})
 	if pol.size() > 0:

@@ -27,6 +27,9 @@ const WITNESS_TIME := 10.0
 
 # --- loot generation (wealth -> tier/category; deterministic) ----------------
 
+# tier -> display name (§6: Appraisal reveals item quality).
+const _TIER_NAME := {1:"scrap",2:"standard",3:"niche",4:"premium",5:"black-market"}
+
 # 0-1 items placed by wealth (§6). Chance rises with block wealth.
 static func room_has_item(wealth: float, master_seed: int, container_key: String) -> bool:
 	var chance = clampf(0.15 + 0.60 * float(wealth), 0.0, 0.95)
@@ -55,12 +58,40 @@ static func seed_room(container: Dictionary, wealth: float, master_seed: int) ->
 	container["searched"] = false
 	return container
 
+# --- appraisal (§6) ----------------------------------------------------------
+
+# Appraisal check: reveal detail the base search does NOT — a tier name, a local
+# price trend ("stable"/"hot") and whether the item is restricted/stolen. The
+# world facts (restricted flag, trend) are derived once from the skills sub-seed
+# so they're independent of who searches; the *reveal* (whether detail surfaces at
+# all) is the Appraisal skill check, easier at higher appraisal. Optional; search()
+# only calls it when reveal_appraisal is true, keeping the baseline path byte-identical.
+static func appraise(ss: Dictionary, actor_talents: Dictionary, container_key: String,
+		extra: float = 0.0) -> Dictionary:
+	var a = float(actor_talents.get("appraisal", 0.5))
+	var level = maxi(1, int(a * 100))
+	var diff = clampf(0.45 - 0.002 * float(level), 0.0, 0.9)
+	var res = _skills().resolve(ss["seed"], actor_talents, "appraisal",
+		diff, "appr_" + str(container_key), "appraise", extra)
+	# world facts (order-independent, same for every appraiser): restricted/stolen
+	var restricted = bool(_skills().roll0(ss["seed"], "rest_" + str(container_key)) < 0.15)
+	# trend flips to "hot" with successful appraisal, more likely the higher the skill
+	var hot_chance = clampf(0.10 + a * 0.4, 0.0, 1.0)
+	var trend := "stable"
+	if res["success"] and _skills().roll0(ss["seed"], "trend_" + str(container_key)) < hot_chance:
+		trend = "hot"
+	return {"success": res["success"], "rank": res["rank"],
+		"restricted_stolen": restricted, "trend": trend}
+
 # --- the search itself -------------------------------------------------------
 
 # Search an *accessed* container. `witness_ids` are NPCs nearby who could hear.
-# Returns success/time/items/witnessed so the caller feeds Awareness.
+# Returns success/time/items/witnessed so the caller feeds Awareness. `reveal_appraisal`
+# (§6) opts into an Appraisal check that surfaces the item's quality / local price
+# trend / restricted-stolen flag; off by default so existing callers are unchanged.
 static func search(ss: Dictionary, container: Dictionary, actor_talents: Dictionary,
-		witness_ids: Array = [], context: String = "search", extra: float = 0.0) -> Dictionary:
+		witness_ids: Array = [], context: String = "search", extra: float = 0.0,
+		reveal_appraisal = false) -> Dictionary:
 	if not container.get("accessed", false):
 		return {"success": false, "error": "not_accessed", "time": 0.0,
 			"items": [], "witnessed": [], "rank": null}
@@ -83,8 +114,12 @@ static func search(ss: Dictionary, container: Dictionary, actor_talents: Diction
 		for it in container.get("items", []):
 			found.append(it)
 	container["searched"] = true
-	return {"success": res["success"], "rank": res["rank"], "time": t,
+	var out := {"success": res["success"], "rank": res["rank"], "time": t,
 		"items": found, "witnessed": witnessed, "check": res}
+	# optional §6 appraisal reveal (off by default; additive to the return)
+	if reveal_appraisal and res["success"] and found.size() > 0:
+		out["appraisal"] = appraise(ss, actor_talents, container["id"], extra)
+	return out
 
 # Stealth vs base search noise; each witness rolls independently. Success = they
 # do NOT notice; failure = they noticed (and will raise temperature upstream).

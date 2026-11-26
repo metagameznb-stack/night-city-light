@@ -32,7 +32,7 @@ const _ALL_SKILLS := ["search", "stealth", "lockpicking", "hacking", "engineerin
 	"driving", "strength", "medicine", "streetwise", "appraisal", "awareness",
 	"persuasion", "intimidation", "business", "survival", "athletics", "tactics",
 	"reflexes", "biohacking", "weapon_smithing", "demolitions", "pickpocket",
-	"evasion", "armour_repair", "cyberware_repair"]
+	"evasion", "armour_repair", "cyberware_repair", "charisma"]
 
 const NEUTRAL := 0.5  # default skill value for any talent not in the table
 
@@ -57,11 +57,11 @@ const _FACTION_TALENTS := {
 # alert, etc.). Applied after the faction base, clamped to [0,1].
 const _ROLE_DELTA := {
 	"fixer": {"streetwise": 0.30, "persuasion": 0.30, "appraisal": 0.25, "stealth": 0.10,
-		"hacking": 0.15, "search": 0.10, "intimidation": 0.10, "awareness": 0.10},
+		"hacking": 0.15, "search": 0.10, "intimidation": 0.10, "awareness": 0.10, "charisma": 0.15},
 	"police officer": {"awareness": 0.10, "medicine": 0.10},
 	"corporate security": {"hacking": 0.10, "awareness": 0.10, "stealth": 0.05},
 	"gang member": {"survival": 0.10, "intimidation": 0.10, "stealth": 0.05},
-	"business owner": {"appraisal": 0.20, "persuasion": 0.10},
+	"business owner": {"appraisal": 0.20, "persuasion": 0.10, "charisma": 0.10},
 	"warehouse_worker": {"strength": 0.10, "survival": 0.10},
 	"resident": {"strength": 0.05},
 }
@@ -109,10 +109,17 @@ static func player_talents(overrides: Dictionary = {}) -> Dictionary:
 
 # --- attach + lifecycle ------------------------------------------------------
 
-# Attach n["talents"] to every npc + ephemeral, exactly the pattern Combat and
-# Awareness use. Mutates npc_state in place; returns a skills state whose
-# ["seed"] is the independent "skills" sub-seed (§2.1) the resolver rolls from.
-static func create(city: Dictionary, npc_state: Dictionary) -> Dictionary:
+# Attach n["talents"] to every npc + ephemeral AND an optional PLAYER entity,
+# exactly the pattern Combat and Awareness use. Mutates npc_state in place;
+# returns a skills state whose ["seed"] is the independent "skills" sub-seed
+# (§2.1) the resolver rolls from.
+#
+# `player` is optional and may be:
+#   null            -> no player entity (unchanged behaviour)
+#   {skill: val,...}-> flat talent overrides; a full 0.5-default profile built
+#   {"talents": {...}}|{"id":"p","talents":{...}} -> use as-is
+# The resolved profile is stored at npc_state["player"]["talents"].
+static func create(city: Dictionary, npc_state: Dictionary, player = null) -> Dictionary:
 	var master = npc_state.get("seed", city["meta"]["seed"])
 	var npcs: Array = []
 	for k in ["npcs", "ephemerals"]:
@@ -122,7 +129,16 @@ static func create(city: Dictionary, npc_state: Dictionary) -> Dictionary:
 				var fac = str(n.get("faction", "civilian"))
 				n["talents"] = _talents_for(fac, role, n.get("wealth", 0.5))
 				npcs.append(n)
-	return {"seed": _derive(master, "skills"), "npcs": npcs}
+	# player entity -----------------------------------------------------------
+	if player != null and player is Dictionary:
+		var player_ent: Dictionary
+		if player.has("talents") and player["talents"] is Dictionary:
+			player_ent = player.duplicate(true)
+		else:
+			player_ent = {"talents": player_talents(player)}
+		npc_state["player"] = player_ent
+	return {"seed": _derive(master, "skills"), "npcs": npcs,
+		"player": npc_state.get("player", null)}
 
 # --- skill values & the universal resolver -----------------------------------
 

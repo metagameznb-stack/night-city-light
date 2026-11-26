@@ -70,6 +70,16 @@ static func verify() -> Dictionary:
 	var p = S.player_talents({"search": 0.9})
 	TOP.call("player_talents defaults to 0.5 and applies overrides", p["stealth"] == 0.5 and p["search"] == 0.9)
 
+	# player-entity integration into create() (§2.2): flat overrides -> full profile
+	var npc_p = {"seed": 12345, "npcs": s5["npcs"], "ephemerals": s5["ephemerals"]}
+	var ssp = S.create(Topo.create(12345), npc_p, {"search": 0.9, "stealth": 0.3})
+	TOP.call("create(player) attaches a talent profile", ssp["player"]["talents"]["search"] == 0.9 and ssp["player"]["talents"]["stealth"] == 0.3)
+	TOP.call("player profile fills the whole vocabulary (0.5 default)", ssp["player"]["talents"]["hacking"] == 0.5)
+	TOP.call("create() without player leaves no player entity (unchanged)",
+		S.create(Topo.create(12345), {"seed": 12345, "npcs": [], "ephemerals": []})["player"] == null)
+	var full = S.create(Topo.create(12345), npc_p, {"id": "p1", "talents": {"search": 0.75}})
+	TOP.call("create() accepts a full player entity dict as-is", full["player"]["id"] == "p1" and full["player"]["talents"]["search"] == 0.75)
+
 	# ========================================================================
 	# RESOLVER: deterministic + directional + ranks (§2.1, §6)
 	# ========================================================================
@@ -175,6 +185,33 @@ static func verify() -> Dictionary:
 	var wt = Search.search(ss, c_noise, poor, ["a", "b", "c"])
 	# talent 0.2 -> level 20 -> base 2.8s; 3 noticed -> +30s = 32.8 (score 0 => certain)
 	TOP.call("3 alerted witnesses add 30s (base 2.8 + 3*10)", absf(wt["time"] - 32.8) < 1e-6)
+
+	# ========================================================================
+	# APPRAISAL (§6): reveal gated by an Appraisal check; world facts fixed.
+	# ========================================================================
+	var appr_hi := 0
+	var appr_lo := 0
+	for i in 1000:
+		var seed = 123000 + i
+		if S.resolve(seed, S.player_talents({"appraisal": 0.9}), "appraisal", 0.45, "appr%d" % i, "appraise")["success"]:
+			appr_hi += 1
+		if S.resolve(seed, S.player_talents({"appraisal": 0.1}), "appraisal", 0.45, "appr%d" % i, "appraise")["success"]:
+			appr_lo += 1
+	TOP.call("higher appraisal skill reveals more (directional)", appr_hi > appr_lo + 300)
+	var aa = Search.appraise({"seed": 123456}, S.player_talents({"appraisal": 0.9}), "cabinet_5_0")
+	var ab = Search.appraise({"seed": 123456}, S.player_talents({"appraisal": 0.9}), "cabinet_5_0")
+	TOP.call("appraise() is deterministic (same inputs -> same reveal)", JSON.stringify(aa) == JSON.stringify(ab))
+	TOP.call("appraise() reveals trend + restricted/stolen + success",
+		aa.has("trend") and aa.has("restricted_stolen") and aa.has("success"))
+	# search(reveal_appraisal=true) appends an appraisal block on a successful find
+	var appr_c = {"id":"appr_c1","accessed":true,"clutter":0.0,"lock":null,
+		"items":[{"category":"tech","tier":3,"weight":1.0,"value":50}]}
+	var sr_app = Search.search(ss, appr_c, expert, [], "search", 0.0, true)
+	TOP.call("search(reveal_appraisal=true) appends an appraisal block on a find",
+		sr_app["success"] and sr_app.get("appraisal", null) != null and sr_app["appraisal"].has("restricted_stolen"))
+	# search() default (no reveal) is byte-for-byte unchanged: no appraisal key
+	var sr_plain = Search.search(ss, c_time, rich)
+	TOP.call("search() without reveal has no appraisal key", not sr_plain.has("appraisal"))
 
 	# ========================================================================
 	# LOCKS: mechanical/electronic, power loss, both-bolt, degrade (§6)

@@ -22,6 +22,18 @@ static func verify() -> Dictionary:
 	var cs = C.create(city, npc_state)
 
 	# ========================================================================
+	# §6 MEDICINE / ARMOUR-REPAIR / CYBERWARE-REPAIR — reduce time (deterministic)
+	# skill talent shortens the kit time: reduced = base * (1 - 0.5*talent), floored
+	# at 0.25*base. No RNG — mirrors Search's talent*search-time reduction.
+	# ========================================================================
+	var talent := {"medicine": 1.0, "armour_repair": 0.0, "cyberware_repair": 0.5}
+	TOP.call("medicine 1.0 halves time (1.0h -> 0.5h)", absf(C.kit_time(talent, "medicine", 1.0) - 0.5) < 1e-6)
+	TOP.call("armour_repair 0.0 leaves time unchanged", absf(C.kit_time(talent, "armour_repair", 4.0) - 4.0) < 1e-6)
+	TOP.call("cyberware_repair 0.5 -> 0.75x (8h -> 6h)", absf(C.kit_time(talent, "cyberware_repair", 8.0) - 6.0) < 1e-6)
+	TOP.call("unlisted skill defaults to neutral 0.5", absf(C.kit_time(talent, "nope", 4.0) - 3.0) < 1e-6)
+	TOP.call("talent above 1.0 floors the reduction at 0.25x base (4h -> 1h)", absf(C.kit_time({"medicine": 2.0}, "medicine", 4.0) - 1.0) < 1e-6)
+
+	# ========================================================================
 	# DETERMINITY (§2.1): the combat layer is a stable, reproducible slice
 	# ========================================================================
 	var cs2 = C.create(Topo.create(12345), npc_state)

@@ -569,6 +569,19 @@ static func cyber_repair(cs: Dictionary, npc_id) -> int:
 	return c["temp_prot"]
 
 # =============================================================================
+# §6 MEDICINE / ARMOUR-REPAIR / CYBERWARE-REPAIR — TIME REDUCTION (opt-in)
+# These skills primarily *reduce time*, not per-kit quantity (§6). Given a base
+# duration and an actor's talents, the talent level shortens it deterministically
+# (no RNG), mirroring Search's talent*search-time reduction: reduced = base *
+# (1 - 0.5*talent), floored at 0.25*base. The instant kit calls above are
+# unchanged; call these when a time budget is in play.
+# =============================================================================
+static func kit_time(actor_talents: Dictionary, skill: String, base_hours: float) -> float:
+	var t = float(actor_talents.get(skill, 0.5))
+	var factor = clampf(1.0 - 0.5 * t, 0.25, 1.0)
+	return base_hours * factor
+
+# =============================================================================
 # EXPLOSIONS (§5.1) — fixed damage, no falloff; heavy chains
 # =============================================================================
 

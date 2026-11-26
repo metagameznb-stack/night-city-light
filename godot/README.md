@@ -1,6 +1,6 @@
 # NIGHT CITY LIGHT — Godot project
 
-Godot 4.7.2 project scaffold + deterministic core through M7 (topology, buildings, utilities, NPCs, navigation, awareness). See `../PLAN.md`
+Godot 4.7.2 project scaffold + deterministic core through M16 (topology, buildings, utilities, NPCs, navigation, awareness, combat, inventory, economy, crime, faction strategy, vehicles, property, quests, narrative LLM, quest givers, rendering/streaming). See `../PLAN.md`
 for the full modular build plan and estimates.
 
 ## Layout
@@ -16,12 +16,27 @@ scripts/
     GameClock.gd       # deterministic in-game time (§3.3, §4.1)
     WorldState.gd      # authoritative state store, dotted paths (§13)
     Persistence.gd     # base state + categorized delta log, JSON round-trip (§2.1)
+    Topology.gd        # city topology: roads, districts, wealth, factions, utility, landmarks (M2)
     Buildings.gd       # per-block buildings + interior grammar + vertical connectors (M3)
     Utilities.gd       # utility supply graph + damage propagation + repair (M4)
     NPCs.gd            # NPC identities, roles, schedules, business memory (M5)
     Nav.gd             # 3-layer nav graph + A* pathfinding + damage re-routing (M6)
     Awareness.gd       # dispositions, morale, memory, retreat, alliances (M7)
-    Combat.gd          # HP, weapon outcomes, armour, cyberware, status, cover/suppression (M8)
+    Combat.gd          # HP, weapon outcomes, armour, cyberware, status, cover/suppression, kit time reduction (§5, §6)
+    Inventory.gd       # carry, inventory (§6)
+    Search.gd          # search & loot, appraisal reveal (§6)
+    Stealth.gd         # detection & stealth (§6)
+    Locks.gd           # mechanical/electronic locks (§6)
+    Hacks.gd           # hacking: data/lore, device access, intrusion response (§6)
+    Skills.gd          # universal skill resolver + player-entity integration (§6)
+    Economy.gd         # trade, block market, fences, theft, laundering, delivery vans (§7)
+    Crime.gd           # evidence, alarm routing, response escalation (M11)
+    FactionStrategy.gd # territorial control: influence, contests, faction memory, player interference (§12.3 P1)
+    Vehicles.gd        # vehicles, traffic, repair, incapacitation, ejection, driving-check resolution (§9)
+    Property.gd        # property registry + security ladder: ownership, hardware, upkeep, grievance (§10)
+    Quests.gd          # quest grammar + deterministic target binding + continuity + locators/ask_for_directions (§11)
+    Renderer.gd        # draw-range streaming + camera + layer culling + renderables (§2.1, §16)
+    RenderView.gd      # Node2D: paints Renderer.renderables() as economical coloured rects (§16 presentation)
     Boot.gd            # game entry point
 tests/
   DetTest.gd           # determinism / hashing / PRNG / state authority (static verify())
@@ -33,6 +48,15 @@ tests/
   NPCsTest.gd          # identities, roles, schedules, business memory, despawn (M5)
   NavTest.gd           # 3-layer graph, A*, layer transitions, damage re-routing (M6)
   AwarenessTest.gd     # dispositions, morale, memory, retreat, alliances (M7)
+  CombatTest.gd        # §5 combat + §6 kit-time reduction: weapon outcomes, armour, statuses, cover/suppression
+  M9Test.gd            # §6 inventory/skills/search/locks/hacking + stealth; player-entity integration, appraisal reveal
+  HacksTest.gd         # §6 hacking: data/lore extraction, device access, intrusion response
+  CrimeTest.gd         # evidence, alarm routing, escalation, faction response (M11)
+  FactionStrategyTest.gd # territorial control, contests, four drivers, faction memory (§12.3 P1)
+  VehiclesTest.gd        # §9 vehicles: collisions, repair kit, windows/panels, ejection, resolved driving steer, explosion
+  PropertyTest.gd        # §10 property: ownership + security ladder, compatible-entry hardware, debt-paced upgrades, grievance survives transfer
+  QuestsTest.gd          # §11 quests: typed grammar + deterministic binding to real entities/fallbacks + continuity (redirect, never block) + ask_for_directions
+  RendererTest.gd        # §2.1/§16 draw-range streaming, load/unload, approach generation, camera + layer culling, determinism
   SmokeMainLoop.gd     # headless orchestrator (MainLoop, writes /tmp/ncl_test_result.txt)
 ```
 
@@ -152,3 +176,25 @@ These cost real time; they are now baked into the code above.
 28. **A `var x = func(): ...` is a Callable, not a callable.** Invoke with
     `x.call(...)` — bare `x(...)` throws "Function 'x()' not found". Prefer inlining
     the body over a one-call helper rather than juggling a Callable local.
+29. **`mini(a,b)` / `maxi(a,b)` are INTEGER min/max in Godot 4.7.2** — they
+    truncate float args to int, so `maxi(0.0, 0.91)` is `maxi(0,0)=0` and
+    `mini(0.91,5.0)=0`. Use the float-capable `min()` / `max()` for any price,
+    stock, fraction or demand arithmetic (§10 Economy.gd restock + buy-from-
+    vendor stock reduction both broke silently on this). Verify with
+    `typeof()` if unsure.
+30. **GDScript has NO list comprehensions** (`[f(x) for x in xs]` is a parse
+    error). Build arrays with an explicit `for` loop and `.append()`. Filter the
+    same way — no `[x for x in xs if cond]`.
+31. **Dot-access on a missing Dictionary key RAISES** (`d.missing` →
+    "Invalid access to property 'missing'"); bracket access (`d["missing"]`)
+    returns null. When a dict key may be absent use `get()` / bracket, and always
+    initialise nested arrays (`out[vid] = {"occupants": []}`) before `.append`.
+32. **`Array.has(v)` and `[a, b].has([x])` test exact-element equality, not
+    membership.** `[rich_plan, poor_plan].has(["mechanical"])` asks whether the
+    2-element array *contains an element equal to* `["mechanical"]` — always false
+    here. Use the `in` operator (`"mechanical" in rich_plan`) or the Array method
+    (`rich_plan.has("mechanical")`) to test whether a scalar is a member.
+33. **A tier's presence is its boolean VALUE, not key existence.** `tiers.get(t)`
+    with a key present but `false` reads as "installed" if you test `.has(t)` —
+    test the value (`bool(tiers.get(t, false))`) when deciding whether a security
+    tier, flag or list-entry is actually active.
