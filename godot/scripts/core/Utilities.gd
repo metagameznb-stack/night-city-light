@@ -1,34 +1,38 @@
 # core/Utilities.gd — utility supply graph + damage propagation (§3.3, §18).
 # Builds a deterministic graph: city feeds -> block hubs -> building trunks ->
 # apartment feeds + devices (cameras, elevators, electronic security, street
-# lighting, traffic signals; skywalk cables). Data/water/heat only ride a link
-# that also carries power (data requires power). Cameras/elevators need power +
-# data. Electronic security fails-open or fail-secure by config; removing the
-# required supply disables it. Any weapon can damage an exposed utility
-# connection -> graph recomputation -> cascading loss (buildings, street
-# lighting, traffic signals). Wealthy buildings / HQs route through the SAME hub
-# on two cables for redundancy. Offscreen repair advances with in-game time, is
-# wealth-responsive, and repeated damage resets the repair timer.
+# lighting, traffic signals; skywalk cables).
+#
+# EACH UTILITY HAS ITS OWN PATH — power, data, water and heat propagate on their
+# own dedicated edges, independently. Severing/cutting one utility never touches
+# another ("data does not carry power"; a data cable is not a power cable). A
+# device still requires its specific utilities (cameras/elevators need both power
+# AND data), but those come across separate paths that can be severed separately.
+# Any weapon can damage an exposed utility connection -> graph recomputation ->
+# cascading loss (buildings, street lighting, traffic signals). Wealthy buildings
+# / HQs route through the SAME hub on two cable-paths per utility for redundancy.
+# Offscreen repair advances with in-game time, is wealth-responsive, and repeated
+# damage resets the repair timer.
 #
 # §18 hardening + access:
 #   * per-utility TERMINALS (power/data/water/heat) one per block; destroying a
-#     terminal strips that utility from the block's building trunk links (each
-#     utility flows independently, so severing one never takes down the others);
+#     terminal severs THAT utility's path to the block's buildings (each utility
+#     flows on its own edge, so a power-terminal blast never takes down data);
 #     hacking a terminal grants control (see Hacks.gd).
 #   * ARMOUR / HIDDEN are per-BUILDING flags a building's connectors (and its
 #     block terminals) inherit. Armoured connectors can only be severed by heavy
 #     weapons or explosives; hidden connectors are invisible unless the player
 #     has thermal cyberware / optics (see visible()).
 #   * BACKUP GENERATORS (data-only, max 1 per building) kick in 15s after the
-#     building's data drops, gated by security volume + wealth.
-#   * MARKET VENDORS tap the nearest building connector or a manhole in the
-#     tunnel network — whichever is closer.
+#     building's data path drops, gated by security volume + wealth.
+#   * MARKET VENDORS tap the nearest building trunk or a manhole in the tunnel
+#     network — whichever is closer.
 #
 #   var U = load("res://scripts/core/Utilities.gd")
 #   var g = U.build(city, buildings, connectors, skywalks, tunnels)   # {"comps","links",...}
 #   U.propagate(g)
 #   U.damage_terminal(g, "term_power_5", "small_arms")     # armored -> no effect
-#   U.damage_link(g, "<link id>", 5)     # severs a cable; recomputes
+#   U.damage_link(g, "<link id>", 5)     # severs one utility path; recomputes
 #   U.advance_generators(g, 15)          # data backup gens kick in
 #   U.advance_repair(g, 1000)            # offscreen repair advances with time
 #   U.visible(g, "<comp/link id>", true) # hidden connectors revealed by thermal
@@ -54,7 +58,7 @@ static func build(city: Dictionary, buildings: Array, connectors: Array, skywalk
 	var trunk_by_building := {}
 	var trunk_by_block := {}
 
-	# --- feeds -> block hubs (each feed injects all utilities) ---------------
+	# --- feeds -> block hubs (each utility on its own edge) --------------
 	var feeds = city["_utility"].get("feeds", [])
 	for f in feeds:
 		var fid = "feed_" + str(f["block"]) + "_" + str(f.get("side", ""))
@@ -64,7 +68,8 @@ static func build(city: Dictionary, buildings: Array, connectors: Array, skywalk
 			"wealth": _block_wealth(city, f["block"]), "damage": 0.0, "repair_progress": 0.0,
 			"supplied": [], "outage": false})
 		g["feed_ids"].append(fid)
-		_add_link(g, fid + "_l", fid, "hub_" + str(f["block"]), ["power", "data", "water", "heat"], "apfeed", false)
+		for u in UTILS:
+			_add_link(g, fid + "_l_" + u, fid, "hub_" + str(f["block"]), [u], "apfeed", false)
 
 	# --- hubs (one per block) ------------------------------------------------
 	for b in city["blocks"]:
@@ -86,14 +91,14 @@ static func build(city: Dictionary, buildings: Array, connectors: Array, skywalk
 		if b["gy"] < int(city["meta"]["rows"]) - 2:
 			neigh.append(b["gx"] + (b["gy"] + 1) * stride)
 		for nb in neigh:
-			_add_link(g, "bb_" + str(b["id"]) + "_" + str(nb), hid, hub_by_block[str(nb)],
-				["power", "data", "water", "heat"], "backbone", true)
+			for u in UTILS:
+				_add_link(g, "bb_" + str(b["id"]) + "_" + str(nb) + "_" + u, hid, hub_by_block[str(nb)],
+					[u], "backbone", true)
 
 	# --- per-block TERMINALS (power/data/water/heat) -----------------------
-# destroying a terminal strips that utility from every trunk link feeding the
-# block's buildings; each utility flows independently (see propagate), so a
-# power-terminal blast never takes down data, and vice-versa. Termals are
-# control markers only — they do not sit in the supply path.
+# destroying a terminal severs THAT utility's path to every building on the
+# block; each utility flows on its own edge, so a power-terminal blast never
+# takes down data, and vice-versa. Terminals are control markers — not in the path.
 	for b in city["blocks"]:
 		var pol = _block_policy(buildings, b["id"])
 		for u in UTILS:
@@ -106,7 +111,7 @@ static func build(city: Dictionary, buildings: Array, connectors: Array, skywalk
 				"supplied": [], "outage": false,
 				"armored": pol["term_armored"], "hidden": pol["term_hidden"]})
 
-	# --- building trunks (hub -> basement utility room) ---------------------
+	# --- building trunks (hub -> basement utility room), one edge per utility -
 	for b in buildings:
 		var bid = int(str(b["id"]).lstrip("b"))
 		var tid = "trunk_" + str(bid)
@@ -118,15 +123,15 @@ static func build(city: Dictionary, buildings: Array, connectors: Array, skywalk
 		trunk_by_building[b["id"]] = tid
 		trunk_by_block[b["block_id"]] = tid
 		var pol = _building_policy(b)
-		# redundant buildings get TWO cables to the SAME hub (§3.3)
+		var hubid = hub_by_block[str(b["block_id"])]
+		# redundant buildings get TWO cable-paths per utility to the SAME hub (§3.3)
 		if b["wealth"] > 0.7 or b.get("is_hq", false):
-			_add_link(g, "tk_" + b["id"] + "_A", hub_by_block[str(b["block_id"])], tid,
-				["power", "data", "water", "heat"], "trunk", false, b["wealth"], pol)
-			_add_link(g, "tk_" + b["id"] + "_B", hub_by_block[str(b["block_id"])], tid,
-				["power", "data", "water", "heat"], "trunk", false, b["wealth"], pol)
+			for u in UTILS:
+				_add_link(g, "tk_" + b["id"] + "_A_" + u, hubid, tid, [u], "trunk", false, b["wealth"], pol)
+				_add_link(g, "tk_" + b["id"] + "_B_" + u, hubid, tid, [u], "trunk", false, b["wealth"], pol)
 		else:
-			_add_link(g, "tk_" + b["id"], hub_by_block[str(b["block_id"])], tid,
-				["power", "data", "water", "heat"], "trunk", false, b["wealth"], pol)
+			for u in UTILS:
+				_add_link(g, "tk_" + b["id"] + "_" + u, hubid, tid, [u], "trunk", false, b["wealth"], pol)
 
 	# --- apartment power loads + devices attached to each trunk -------------
 	var elev_buildings := _elevator_buildings(connectors)
@@ -142,7 +147,8 @@ static func build(city: Dictionary, buildings: Array, connectors: Array, skywalk
 			"wealth": b["wealth"], "damage": 0.0, "repair_progress": 0.0,
 			"supplied": [], "outage": false})
 		g["device_ids"].append(junction)
-		_add_link(g, junction + "_j", tid, junction, ["power"], "apfeed", false, b["wealth"], pol)
+		for u in UTILS:
+			_add_link(g, junction + "_j_" + u, tid, junction, [u], "apfeed", false, b["wealth"], pol)
 		# apartment power feeds (residential dwellings)
 		for f in b["floors"]:
 			for r in f["rooms"]:
@@ -154,7 +160,7 @@ static func build(city: Dictionary, buildings: Array, connectors: Array, skywalk
 						"wealth": b["wealth"], "damage": 0.0, "repair_progress": 0.0,
 						"supplied": [], "outage": false})
 					_add_link(g, r["id"] + "_al", tid, aid, ["power"], "apfeed", false, b["wealth"], pol)
-		# cameras (corporate / police / gang / wealthy)
+		# cameras (corporate / police / gang / wealthy) — needs BOTH paths
 		if _has_camera(b):
 			var cam = "cam_" + b["id"]
 			_add_comp(g, {"id": cam, "kind": "device", "block": b["block_id"], "building": b["id"],
@@ -163,7 +169,8 @@ static func build(city: Dictionary, buildings: Array, connectors: Array, skywalk
 				"wealth": b["wealth"], "damage": 0.0, "repair_progress": 0.0,
 				"supplied": [], "outage": false})
 			g["device_ids"].append(cam)
-			_add_link(g, cam + "_l", tid, cam, ["power", "data"], "apfeed", false, b["wealth"], pol)
+			for u in ["power", "data"]:
+				_add_link(g, cam + "_l_" + u, tid, cam, [u], "apfeed", false, b["wealth"], pol)
 		# electronic security (HQs / police / gang / wealthy residential)
 		if _has_sec(b):
 			var sec = "sec_" + b["id"]
@@ -175,8 +182,9 @@ static func build(city: Dictionary, buildings: Array, connectors: Array, skywalk
 				"wealth": b["wealth"], "damage": 0.0, "repair_progress": 0.0,
 				"supplied": [], "outage": false})
 			g["device_ids"].append(sec)
-			_add_link(g, sec + "_l", tid, sec, req, "apfeed", false, b["wealth"], pol)
-		# elevators (service only some floors)
+			for u in req:
+				_add_link(g, sec + "_l_" + u, tid, sec, [u], "apfeed", false, b["wealth"], pol)
+		# elevators (service only some floors) — needs BOTH paths
 		if elev_buildings.has(b["id"]):
 			var ev = "ev_" + b["id"]
 			_add_comp(g, {"id": ev, "kind": "device", "block": b["block_id"], "building": b["id"],
@@ -185,7 +193,8 @@ static func build(city: Dictionary, buildings: Array, connectors: Array, skywalk
 				"wealth": b["wealth"], "damage": 0.0, "repair_progress": 0.0,
 				"supplied": [], "outage": false})
 			g["device_ids"].append(ev)
-			_add_link(g, ev + "_l", tid, ev, ["power", "data"], "apfeed", false, b["wealth"], pol)
+			for u in ["power", "data"]:
+				_add_link(g, ev + "_l_" + u, tid, ev, [u], "apfeed", false, b["wealth"], pol)
 		# data backup generator (data-only UPS, max 1) — §18
 		if pol["gen"]:
 			var gid = "gen_" + b["id"]
@@ -223,8 +232,8 @@ static func build(city: Dictionary, buildings: Array, connectors: Array, skywalk
 		_add_link(g, ts + "_l", hubid, ts, ["power"], "apfeed", false, wealth)
 		idx += 1
 
-	# --- market vendors (§18): tap nearest building connector or a manhole in
-# the tunnel network — whichever is closer.
+	# --- market vendors (§18): tap nearest building trunk or a manhole in the
+# tunnel network — whichever is closer.
 	_markets(g, city, buildings, trunk_by_block, tunnels)
 
 	# --- skywalk cables (§3.3: a skywalk carrying BOTH power + data needs security) --
@@ -240,7 +249,8 @@ static func build(city: Dictionary, buildings: Array, connectors: Array, skywalk
 		var pol = _building_policy(bA)
 		var carries = ["power", "data"] if rich else ["power"]
 		var sid = "sky_" + str(s["id"])
-		_add_link(g, sid, tA, tB, carries, "skylink", true, bA["wealth"], pol)
+		for u in carries:
+			_add_link(g, sid + "_" + u, tA, tB, [u], "skylink", true, bA["wealth"], pol)
 		if carries == ["power", "data"]:
 			var sec = "secsky_" + str(s["building_a"])
 			_add_comp(g, {"id": sec, "kind": "device", "block": bA["block_id"], "building": bA["id"],
@@ -249,7 +259,8 @@ static func build(city: Dictionary, buildings: Array, connectors: Array, skywalk
 				"wealth": bA["wealth"], "damage": 0.0, "repair_progress": 0.0,
 				"supplied": [], "outage": false})
 			g["device_ids"].append(sec)
-			_add_link(g, sec + "_l", tA, sec, ["power", "data"], "apfeed", false)
+			for u in ["power", "data"]:
+				_add_link(g, sec + "_l_" + u, tA, sec, [u], "apfeed", false)
 			g["skywalk_security"][sid] = sec
 	return g
 
@@ -290,9 +301,9 @@ static func _prime(g: Dictionary) -> Array:
 			q.append(fid)
 	return q
 
-# flow each utility independently: u moves across a link if the link carries u
-# and the source node is already supplied with u. (Preserves "data rides power"
-# because data links always carry power, and enables per-utility severing.)
+# flow each utility independently across its OWN edge: u moves across a link if the
+# link carries u and the source node already holds u. Each utility propagates through
+# its own edges, so cutting power never blocks data.
 static func _bfs(g: Dictionary, q: Array) -> Array:
 	var links = g["links"]
 	var cl = g["comp_links"]
@@ -333,8 +344,8 @@ static func damage_comp(g: Dictionary, cid: String, dmg: int) -> Dictionary:
 
 # Damage a utility terminal with a weapon (§18). Armoured terminals (insecure
 # buildings aside) ignore melee/small-arms/long-arms; only heavy or an explosion
-# severs them. Breaking a terminal strips that utility from the block's trunk
-# links, so it cascades to every building on the block.
+# severs them. Breaking a terminal severs that utility's path for the whole block
+# (each utility flows on its own edge, so power never takes data with it).
 static func damage_terminal(g: Dictionary, term_id: String, weapon: String = "small_arms") -> Dictionary:
 	var t = g["comp_by_id"][term_id]
 	var res := {"terminal": term_id, "utility": t.get("utility"), "weapon": weapon,
@@ -350,12 +361,12 @@ static func damage_terminal(g: Dictionary, term_id: String, weapon: String = "sm
 	res["outaged"] = outage_devices(g)
 	return res
 
-# Strip utility `u` from every trunk link feeding `block`'s buildings.
+# Sever utility `u`'s path from every trunk link feeding `block`'s buildings.
 static func _strip_utility(g: Dictionary, block, u: String) -> void:
 	for lk in g["links"]:
 		var to = g["comp_by_id"][lk["to"]]
 		if str(to.get("block")) == str(block) and to.get("kind") == "trunk" and _has(lk["carries"], u):
-			lk["carries"].erase(u)
+			lk["carries"] = []
 
 static func strike(g: Dictionary, target_ids: Array, weapon: String) -> Dictionary:
 	var dmg = WEAPON_DMG.get(weapon, 1)
@@ -435,8 +446,9 @@ static func _repair_rate(c: Dictionary) -> float:
 # --- backup generators (§18) -------------------------------------------------
 
 # Advance data backup generators by `elapsed` in-game seconds. A generator whose
-# building has lost data charges its 15s kick-in timer; once elapsed the generator
-# goes active (restoring data on the next propagate). Reset when data is present.
+# building has lost its data path charges its 15s kick-in timer; once elapsed the
+# generator goes active (restoring data on the next propagate). Reset when data
+# is present.
 static func advance_generators(g: Dictionary, elapsed: float) -> Array:
 	var fired := []
 	for gk in g["gen_ids"]:

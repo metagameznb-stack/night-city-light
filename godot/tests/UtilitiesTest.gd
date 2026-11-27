@@ -1,6 +1,7 @@
 # tests/UtilitiesTest.gd — utility graph + damage propagation (M4, §3.3).
 # Verifies determinism, healthy supply, cascading loss on cuts, redundancy,
-# data-requires-power gating, fail-open/fail-secure electronic security, the
+# each utility has its own path (data does not carry power; severing a power
+# path never touches data), fail-open/fail-secure electronic security, the
 # skywalk power+data->security rule, weapon damage to exposed utilities, and
 # offscreen wealth-responsive repair with repeated-damage timer reset.
 static func verify() -> Dictionary:
@@ -75,16 +76,41 @@ static func verify() -> Dictionary:
 		failed += 1
 		details.append("FAIL: healthy graph has outages: " + str(U.outage_devices(g1)))
 
-	# data only flows on links that also carry power (§3.3)
-	var data_link_ok = true
+	# each utility has its own path — every link carries exactly one utility, and
+	# no link carries data AND power together ("data does not carry power")
+	var util_link_ok = true
 	for l in g1["links"]:
-		if _has(l["carries"], "data") and not _has(l["carries"], "power"):
-			data_link_ok = false
-	if data_link_ok:
+		if l["carries"].size() != 1:
+			util_link_ok = false
+	for l in g1["links"]:
+		if _has(l["carries"], "data") and _has(l["carries"], "power"):
+			util_link_ok = false
+	if util_link_ok:
 		passed += 1
 	else:
 		failed += 1
-		details.append("FAIL: a data link does not also carry power")
+		details.append("FAIL: utilities not on independent single-utility paths")
+
+	# data path survives a power path cut (utilities are independent): sever a
+	# non-rich building's power trunk link and confirm data still reaches it
+	var gi = U.build(c1, b1["buildings"], b1["connectors"], b1["skywalks"])
+	U.propagate(gi)
+	var data_path_ok = false
+	var tnum = ""
+	for bb in b1["buildings"]:
+		if bb["wealth"] <= 0.7 and not bb.get("is_hq", false):
+			tnum = _build_num(bb["id"])
+			U.damage_link(gi, "tk_b" + tnum + "_power", 5)
+			U.propagate(gi)
+			var sup = U.supplied(gi, "trunk_" + tnum)
+			if _has(sup, "data"):
+				data_path_ok = true
+			break
+	if data_path_ok:
+		passed += 1
+	else:
+		failed += 1
+		details.append("FAIL: data path not independent of power (supplied=" + str(U.supplied(gi, "trunk_" + tnum)) + ")")
 
 	# ---- cascading loss: isolate a camera building's trunk, then a whole hub ----
 	var gc = U.build(c1, b1["buildings"], b1["connectors"], b1["skywalks"])
