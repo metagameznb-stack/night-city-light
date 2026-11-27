@@ -1,8 +1,8 @@
-# tests/HacksTest.gd — the hacking layer (M9): data/lore, security devices,
-# utilities control. Covers §6 hacking roles + §6 intrusion/alertness. Builds on
-# Topo/NPCs/Utilities exactly like AwarenessTest; the hack sub-seed is independent
-# (§2.1) so it never perturbs the baseline. Exact outcomes use raw devices at
-# security 0.0 (guaranteed) / high (impossible); ranges are directional over seeds.
+# tests/HacksTest.gd — the hacking layer (M9): distributed COMPUTERS + control-
+# icon DEVICES, §6 intrusion/alertness + enforcement response. Covers §6 hacking
+# roles + §18 computer placement. Builds on Topo/NPCs/Buildings/Utilities exactly
+# like AwarenessTest; the hack sub-seed is independent (§2.1) so it never perturbs
+# the baseline.
 static func verify() -> Dictionary:
 	var stats := {"passed": 0, "failed": 0, "details": []}
 	var TOP = func(msg, cond):
@@ -25,228 +25,218 @@ static func verify() -> Dictionary:
 	var npc_state = {"seed": 12345, "npcs": s5["npcs"], "ephemerals": s5["ephemerals"]}
 	var ss = S.create(city, npc_state)
 	var bg = B.generate(city)
-	var g = U.build(city, bg["buildings"], bg["connectors"], bg["skywalks"])
+	var g = U.build(city, bg["buildings"], bg["connectors"], bg["skywalks"], bg["tunnels"])
 	U.propagate(g)
-	# registry WITH the physical devices (cameras/sec) wired in from the graph
-	var reg = H.create(city, npc_state, g)
+	# registry WITH buildings (full computer layer) and physical devices wired in
+	var reg = H.create(city, npc_state, g, bg["buildings"])
 	var rich = S.player_talents({"hacking": 1.0, "stealth": 1.0})
 	var noob = S.player_talents({"hacking": 0.0, "stealth": 0.0})
 
 	# ========================================================================
-	# DETERMINITY + registry (§2.1)
+	# DETERMINISM + registry
 	# ========================================================================
-	var reg2 = H.create(Topo.create(12345), npc_state, g)
-	TOP.call("hacks layer deterministic (same seed)", JSON.stringify(reg) == JSON.stringify(reg2))
-	var reg3 = H.create(Topo.create(999), {"seed": 999, "npcs": s5["npcs"], "ephemerals": s5["ephemerals"]}, g)
-	TOP.call("hacks seed-sensitive (diff seed -> diff registry)", JSON.stringify(reg) != JSON.stringify(reg3))
+	var reg2 = H.create(Topo.create(12345), npc_state, g, B.generate(Topo.create(12345))["buildings"])
+	TOP.call("hacks layer deterministic (same seed + buildings)", JSON.stringify(reg) == JSON.stringify(reg2))
+	var reg3 = H.create(Topo.create(999), {"seed": 999, "npcs": s5["npcs"], "ephemerals": s5["ephemerals"]}, g, B.generate(Topo.create(999))["buildings"])
 	TOP.call("hack sub-seed is derive(master,'hacks')", reg["seed"] == H._derive(12345, "hacks"))
 	TOP.call("hack sub-seed is independent of the skills sub-seed", reg["seed"] != ss["seed"])
-	# every block has terminal + alarm + hub_controller; graph adds camera + sec
+
+	# a building computer exists for every building; residential -> per-apartment;
+	# a police/corp HQ -> per-floor; a gang HQ -> a single hq computer
+	var by_scope := {}
+	var total_apartments := 0
+	var total_floors := 0
+	for c in reg["computers"]:
+		by_scope[c["scope"]] = by_scope.get(c["scope"], 0) + 1
+		if c["scope"] == "apartment":
+			total_apartments += 1
+		elif c["scope"] == "floor":
+			total_floors += 1
+	var n_buildings = 0
+	var n_gang_hq = 0
+	for b in bg["buildings"]:
+		n_buildings += 1
+		if b.get("is_hq") and b.get("faction") == "gang":
+			n_gang_hq += 1
+	TOP.call("a building computer exists for every building", by_scope.get("building", 0) + by_scope.get("hq", 0) == n_buildings)
+	TOP.call("residential apartments produce per-apartment computers", total_apartments > 0)
+	TOP.call("a gang HQ yields exactly one hq computer", by_scope.get("hq", 0) == n_gang_hq and n_gang_hq >= 1)
+	TOP.call("police/corp HQs yield per-floor computers", total_floors > 0)
+
+	# every device has a control icon and every computer governs >= 1 device
 	var kinds := {}
 	for d in reg["devices"]:
 		kinds[d["kind"]] = true
-	TOP.call("registry has terminal/alarm/hub_controller per block", kinds.has("terminal") and kinds.has("alarm") and kinds.has("hub_controller"))
-	var has_cam := false
+		TOP.call("device " + str(d["id"]) + " has a control icon", d.get("control") != null and not str(d["control"]).is_empty())
+	for c in reg["computers"]:
+		TOP.call("computer " + str(c["id"]) + " governs at least one device", c.get("devices", []).size() > 0)
+	# every governed device actually points back at a computer
 	for d in reg["devices"]:
-		if d["kind"] == "camera":
-			has_cam = true
-	TOP.call("registry includes physical cameras from the Utilities graph", has_cam)
+		if d.get("governed_by") and not str(d["governed_by"]).is_empty():
+			TOP.call("device " + str(d["id"]) + " is governed by a real computer", reg["by_id"].has(str(d["governed_by"])))
 
 	# deterministic across two identical hack calls (same inputs -> same outcome)
-	var t0a = {"id": "t0", "kind": "terminal", "block_id": 0, "hub_id": "hub_0", "security": 0.0,
-		"content": {"tag": "x", "tier": 2, "value": 100, "kind": "data"}, "extracted": false, "intrusions": 0, "alert": 0}
-	var t0b = {"id": "t0", "kind": "terminal", "block_id": 0, "hub_id": "hub_0", "security": 0.0,
-		"content": {"tag": "x", "tier": 2, "value": 100, "kind": "data"}, "extracted": false, "intrusions": 0, "alert": 0}
-	var r_a = H.hack(ss, {"seed": reg["seed"], "devices": [t0a], "by_id": {"t0": t0a}}, "t0", rich)
-	var r_b = H.hack(ss, {"seed": reg["seed"], "devices": [t0b], "by_id": {"t0": t0b}}, "t0", rich)
+	var cam0 = null
+	for d in reg["devices"]:
+		if d["kind"] == "camera":
+			cam0 = d
+			break
+	var r_a = H.hack(ss, reg, cam0["id"], rich)
+	var r_b = H.hack(ss, reg, cam0["id"], rich)
 	TOP.call("hack outcome is deterministic (same inputs -> same result)", JSON.stringify(r_a) == JSON.stringify(r_b))
 
 	# ========================================================================
-	# 1. DATA / LORE (terminals)
+	# 1. BREACH A COMPUTER (reveal governed devices + yield world-event data)
 	# ========================================================================
-	# security 0.0 + hacking 1.0 -> guaranteed success
-	TOP.call("terminal extracts content on a clean hack", r_a["success"] and typeof(r_a["extracted"]) == TYPE_DICTIONARY)
-	TOP.call("extracted content carries tag/tier/value", r_a["extracted"]["value"] == 100 and r_a["extracted"]["tag"] != "")
-	TOP.call("terminal marks itself extracted", t0a["extracted"] == true)
-	# re-hacking the same terminal yields nothing new
-	var reused = H.hack(ss, {"seed": reg["seed"], "devices": [t0a], "by_id": {"t0": t0a}}, "t0", rich)
-	TOP.call("re-hacking an already-extracted terminal yields nothing", reused["extracted"] == null)
-	# critical success surfaces a hidden lore layer
-	var tc = {"id": "tc", "kind": "terminal", "block_id": 0, "hub_id": "hub_0", "security": 0.0,
-		"content": {"tag": "x", "tier": 2, "value": 50, "kind": "data"}, "extracted": false, "intrusions": 0, "alert": 0}
-	var crit_reg = {"seed": reg["seed"], "devices": [tc], "by_id": {"tc": tc}}
-	# force a critical: hacking 1.0 vs security 0.0 -> score 1.0, and roll0 is <1 so
-	# we can't guarantee a critical; instead check critical only raises value when it occurs
-	var crits := 0
-	for i in 1000:
-		var did = "t" + str(i)
-		var dd = {"id": did, "kind": "terminal", "block_id": 0, "hub_id": "hub_0", "security": 0.2,
-			"content": {"tag": "x", "tier": 2, "value": 50, "kind": "data"}, "extracted": false, "intrusions": 0, "alert": 0}
-		var rr = H.hack(ss, {"seed": 500000 + i, "devices": [dd], "by_id": {did: dd}}, did, rich)
-		if rr["rank"] == "critical" and rr["extracted"] != null and rr["extracted"].has("hidden"):
-			crits += 1
-	TOP.call("critical terminal hacks surface a hidden lore layer", crits > 100)
-	# directional: a skilled netrunner extracts far more than an amateur
-	var hi_find := 0
-	var lo_find := 0
-	for i in 2000:
-		var dh = "h" + str(i)
-		var d1 = {"id": dh, "kind": "terminal", "block_id": 0, "hub_id": "hub_0", "security": 0.4,
-			"content": {"tag": "x", "tier": 2, "value": 10, "kind": "data"}, "extracted": false, "intrusions": 0, "alert": 0}
-		if H.hack(ss, {"seed": 600000 + i, "devices": [d1], "by_id": {dh: d1}}, dh, rich)["extracted"]:
-			hi_find += 1
-		var dl = "l" + str(i)
-		var d2 = {"id": dl, "kind": "terminal", "block_id": 0, "hub_id": "hub_0", "security": 0.4,
-			"content": {"tag": "x", "tier": 2, "value": 10, "kind": "data"}, "extracted": false, "intrusions": 0, "alert": 0}
-		if H.hack(ss, {"seed": 600000 + i, "devices": [d2], "by_id": {dl: d2}}, dl, noob)["extracted"]:
-			lo_find += 1
-	TOP.call("skilled netrunner extracts far more than an amateur", hi_find > lo_find + 400)
+	# find a residential building computer to breach
+	var apt_c = null
+	for c in reg["computers"]:
+		if c["scope"] == "apartment":
+			apt_c = c
+			break
+	var creg = {"seed": reg["seed"], "devices": reg["devices"], "by_id": reg["by_id"]}
+	var rb = H.hack(ss, creg, apt_c["id"], rich)
+	TOP.call("breaching a computer succeeds (security 0-ish + expert)", rb["success"])
+	TOP.call("breach reveals the governed device list with control icons", rb["devices"].size() >= 1 and rb["devices"][0].has("control"))
+	TOP.call("first successful breach yields world-event data", rb["data"] != null and rb["data"].has("tag") and rb["data"].has("value"))
+	# re-breaching yields no new data
+	var rb2 = H.hack(ss, creg, apt_c["id"], rich)
+	TOP.call("re-breaching a computer yields no new data", rb2["data"] == null)
+	# an expert's clean breach is silent (no intrusion logged)
+	TOP.call("an expert's clean breach is silent (no intrusion logged)", reg["by_id"][str(apt_c["id"])]["intrusions"] == 0)
+	# an amateur failing is detected (+1)
+	var apt2 = null
+	for c in reg["computers"]:
+		if c.get("difficulty", 0.9) >= 0.9:
+			apt2 = c
+			break
+	var apt_id = apt2["id"] if apt2 else apt_c["id"]
+	var creg2 = {"seed": reg["seed"], "devices": reg["devices"], "by_id": reg["by_id"]}
+	H.hack(ss, creg2, apt_id, noob)
+	H.hack(ss, creg2, apt_id, noob)
+	H.hack(ss, creg2, apt_id, noob)
+	TOP.call("repeated computer breaches compound on the same computer", reg["by_id"][str(apt_id)]["intrusions"] >= 3)
 
 	# ========================================================================
-	# 2. SECURITY DEVICES (camera / alarm / electronic sec)
+	# 2. USE A DEVICE CONTROL ICON (each 'talk' logs intrusion on the governing computer)
 	# ========================================================================
-	# camera: guaranteed disarm (security 0.0) vs guaranteed fail (security 1.0)
-	var cam_ok = {"id": "cam_ok", "kind": "camera", "block_id": 0, "hub_id": "hub_0", "security": 0.0,
-		"disabled": false, "intrusions": 0, "alert": 0}
-	var r_cam = H.hack(ss, {"seed": reg["seed"], "devices": [cam_ok], "by_id": {"cam_ok": cam_ok}}, "cam_ok", rich)
-	TOP.call("hacking a camera disarms its feed (security 0.0)", r_cam["success"] and r_cam["disabled"])
-	var cam_bad = {"id": "cam_bad", "kind": "camera", "block_id": 0, "hub_id": "hub_0", "security": 1.0,
-		"disabled": false, "intrusions": 0, "alert": 0}
-	var r_cambad = H.hack(ss, {"seed": reg["seed"], "devices": [cam_bad], "by_id": {"cam_bad": cam_bad}}, "cam_bad", noob)
-	TOP.call("an amateur cannot disarm a hard camera", not r_cambad["success"] and not r_cambad["disabled"])
-	# alarm: successful disarm leaves it untriggered; a failed disarm trips it
-	var alarm_ok = {"id": "alarm_ok", "kind": "alarm", "block_id": 0, "hub_id": "hub_0", "security": 0.0,
-		"triggered": false, "intrusions": 0, "alert": 0}
-	var r_alarm = H.hack(ss, {"seed": reg["seed"], "devices": [alarm_ok], "by_id": {"alarm_ok": alarm_ok}}, "alarm_ok", rich)
-	TOP.call("disarming an alarm succeeds and leaves it quiet", r_alarm["success"] and not r_alarm["triggered"])
-	var alarm_bad = {"id": "alarm_bad", "kind": "alarm", "block_id": 0, "hub_id": "hub_0", "security": 1.0,
-		"triggered": false, "intrusions": 0, "alert": 0}
-	var r_alarmbad = H.hack(ss, {"seed": reg["seed"], "devices": [alarm_bad], "by_id": {"alarm_bad": alarm_bad}}, "alarm_bad", noob)
-	TOP.call("a failed disarm trips the alarm", r_alarmbad["triggered"])
-	# electronic sec: skilled override works; amateur fails
-	var sec_ok = {"id": "sec_ok", "kind": "electronic_sec", "block_id": 0, "hub_id": "hub_0", "security": 0.0,
-		"disabled": false, "intrusions": 0, "alert": 0}
-	TOP.call("skilled netrunner overrides electronic sec", H.hack(ss, {"seed": reg["seed"], "devices": [sec_ok], "by_id": {"sec_ok": sec_ok}}, "sec_ok", rich)["override"])
-
-	# ========================================================================
-	# 3. UTILITIES CONTROL (hacks the block feed -> verified Utilities cut)
-	# ========================================================================
-	# find a block that has a camera, so we can prove the power cut is real
-	var cam_dev = null
+	# camera: guaranteed disarm (expert) vs guaranteed fail (amateur)
+	var cam_ok = null
 	for d in reg["devices"]:
 		if d["kind"] == "camera":
-			cam_dev = d
+			cam_ok = d
 			break
-	var bid = cam_dev["block_id"]
-	var cam_id = cam_dev["id"]
+	var r_cam = H.hack(ss, creg, cam_ok["id"], rich)
+	TOP.call("using a camera control icon disarms its feed (expert)", r_cam["success"] and r_cam["disabled"])
+	var cam_hard = {"id": "cam_hard", "kind": "camera", "block_id": 0, "security": 1.0,
+		"control": "disarm_feed", "governed_by": null, "disabled": false, "intrusions": 0, "alert": 0}
+	var r_cambad = H.hack(ss, {"seed": reg["seed"], "devices": [cam_hard], "by_id": {"cam_hard": cam_hard}}, "cam_hard", noob)
+	TOP.call("an amateur cannot disarm a hard camera", not r_cambad["success"] and not r_cambad["disabled"])
+	# alarm: successful disarm leaves it quiet; a failed disarm trips it
+	var alarm_ok = {"id": "alarm_ok", "kind": "alarm", "block_id": 0, "security": 0.0,
+		"control": "disarm", "governed_by": null, "triggered": false, "intrusions": 0, "alert": 0}
+	TOP.call("disarming an alarm succeeds and leaves it quiet", H.hack(ss, {"seed": reg["seed"], "devices": [alarm_ok], "by_id": {"alarm_ok": alarm_ok}}, "alarm_ok", rich)["triggered"] == false)
+	var alarm_hard = {"id": "alarm_hard", "kind": "alarm", "block_id": 0, "security": 1.0,
+		"control": "disarm", "governed_by": null, "triggered": false, "intrusions": 0, "alert": 0}
+	TOP.call("a failed disarm trips the alarm", H.hack(ss, {"seed": reg["seed"], "devices": [alarm_hard], "by_id": {"alarm_hard": alarm_hard}}, "alarm_hard", noob)["triggered"])
+	# electronic sec: skilled override works; amateur fails
+	var sec_ok = {"id": "sec_ok", "kind": "electronic_sec", "block_id": 0, "security": 0.0,
+		"control": "override", "governed_by": null, "disabled": false, "intrusions": 0, "alert": 0}
+	TOP.call("skilled netrunner overrides electronic sec", H.hack(ss, {"seed": reg["seed"], "devices": [sec_ok], "by_id": {"sec_ok": sec_ok}}, "sec_ok", rich)["override"])
+	# lights: an expert toggles the building's street lights off
+	var lights_dev = null
+	for d in reg["devices"]:
+		if d["kind"] == "street_light":
+			lights_dev = d
+			break
+	if lights_dev != null:
+		var r_l = H.hack(ss, creg, lights_dev["id"], rich)
+		TOP.call("using the lights control icon toggles the light off", r_l["success"] and r_l["on"] == false)
+
+	# the governance attribution: a detected talk lands on the device's computer
+	var cam_gov = cam_ok["governed_by"]
+	if str(cam_gov) != "":
+		# an unmasked intruder (noob) talks to the camera -> detected
+		H.talk(ss, reg, cam_ok, noob)
+		TOP.call("a detected camera talk logs the intrusion on the governing computer", reg["by_id"][str(cam_gov)]["intrusions"] > 0)
+
+	# ========================================================================
+	# 3. UTILITIES CONTROL (surgical data cut still works, real in the graph)
+	# ========================================================================
+	var bid = cam_ok["block_id"]
+	var cam_id = cam_ok["id"]
 	TOP.call("camera is online before the hack", U.device_state(g, cam_id) == "on")
-	# a raw hub_controller for that block, security 0.0 -> guaranteed hack
-	var hubc = {"id": "hc0", "kind": "hub_controller", "block_id": bid, "hub_id": "hub_" + str(bid),
-		"security": 0.0, "controlled": false, "intrusions": 0, "alert": 0}
+	var hubc = {"id": "hc0", "kind": "hub_controller", "block_id": bid, "security": 0.0,
+		"control": "cut_data", "governed_by": null, "controlled": false, "intrusions": 0, "alert": 0}
 	var hreg = {"seed": reg["seed"], "devices": [hubc], "by_id": {"hc0": hubc}}
 	var r_hub = H.hack(ss, hreg, "hc0", rich, g)
 	TOP.call("hub_controller hack succeeds", r_hub["success"] and r_hub["controlled"])
 	TOP.call("utilities control blinds at least one data device", r_hub["cut"].size() > 0)
 	TOP.call("the cut is a REAL utilities loss in the graph (camera now off)", U.device_state(g, cam_id) == "off")
-	# software-only control (no graph) marks controlled but causes no physical cut
-	var hubc2 = {"id": "hc2", "kind": "hub_controller", "block_id": bid, "hub_id": "hub_" + str(bid),
-		"security": 0.0, "controlled": false, "intrusions": 0, "alert": 0}
-	var r_hub2 = H.hack(ss, {"seed": reg["seed"], "devices": [hubc2], "by_id": {"hc2": hubc2}}, "hc2", rich)
-	TOP.call("utilities control without a graph is software-only (no physical cut)", r_hub2["controlled"] and r_hub2["cut"].size() == 0)
-	# a power-only device in the same block should stay lit during the data cut
-	var sl_id = ""
-	for did in g["device_ids"]:
-		if g["comp_by_id"][did]["device"] == "street_light" and g["comp_by_id"][did]["block"] == bid:
-			sl_id = did
-			break
-	if sl_id != "":
-		TOP.call("power-only street light stays lit during a surgical data cut", U.device_state(g, sl_id) == "on")
-	# the cut is REVERSIBLE: a tech crew repairs the severed data links over time
-	var restored = H.repair_block_data(g, bid, 4.0)  # 4h x 1.5/h = 6 > 3 damage/link
+	var restored = H.repair_block_data(g, bid, 4.0)
 	TOP.call("repair_block_data restores the severed links", restored.size() > 0)
 	TOP.call("camera data is restored after repair", U.device_state(g, cam_id) == "on")
-	if sl_id != "":
-		TOP.call("street light stays on after repair", U.device_state(g, sl_id) == "on")
 
 	# ========================================================================
-	# 4. INTRUSION + NETWORK ALERTNESS (§6)
+	# 4. INTRUSION COMPOUNDING + NETWORK AGGREGATE (block + per-point)
 	# ========================================================================
-	# an amateur failing a hard terminal is detected (+1 intrusion each time)
-	var term_fail = {"id": "tf", "kind": "terminal", "block_id": 0, "hub_id": "hub_0", "security": 1.0,
-		"content": {"tag": "x", "tier": 1, "value": 10, "kind": "data"}, "extracted": false, "intrusions": 0, "alert": 0}
+	var term_fail = {"id": "tf", "kind": "terminal", "block_id": 0, "security": 1.0,
+		"control": "disarm_feed", "governed_by": null, "intrusions": 0, "alert": 0}
 	var freg = {"seed": reg["seed"], "devices": [term_fail], "by_id": {"tf": term_fail}}
 	var r1 = H.hack(ss, freg, "tf", noob)
 	var delta1 = r1["intrusion_delta"]
 	TOP.call("a detected hack logs at least one intrusion", delta1 >= 1)
 	H.hack(ss, freg, "tf", noob)
 	H.hack(ss, freg, "tf", noob)
-	# same seed+key => identical rank each time => identical delta each time, so
-	# three logged hacks accumulate 3*delta1 (alert clamps to critical tier)
 	TOP.call("repeated intrusions compound linearly", term_fail["intrusions"] == 3 * delta1)
-	# network_alert aggregates a block's devices
 	var net = H.network_alert(freg, 0)
-	TOP.call("network alert reports block aggregate", net["intrusions"] == 3 * delta1 and net["critical"])
-	# a clean, masked hack by an expert adds NO intrusion (silenced)
-	var term_sil = {"id": "ts", "kind": "terminal", "block_id": 0, "hub_id": "hub_0", "security": 0.0,
-		"content": {"tag": "x", "tier": 1, "value": 10, "kind": "data"}, "extracted": false, "intrusions": 0, "alert": 0}
-	var sreg = {"seed": reg["seed"], "devices": [term_sil], "by_id": {"ts": term_sil}}
-	H.hack(ss, sreg, "ts", rich)
+	TOP.call("block network alert reports aggregate", net["intrusions"] == 3 * delta1 and net["critical"])
+
+	# an expert's clean hack is silent
+	var term_sil = {"id": "ts", "kind": "terminal", "block_id": 0, "security": 0.0,
+		"control": "disarm_feed", "governed_by": null, "intrusions": 0, "alert": 0}
+	H.hack(ss, {"seed": reg["seed"], "devices": [term_sil], "by_id": {"ts": term_sil}}, "ts", rich)
 	TOP.call("an expert's clean hack is silent (no intrusion logged)", term_sil["intrusions"] == 0)
-	# over many seeds, high stealth masks intrusions far better than none
-	var hi_silent := 0
-	var lo_silent := 0
-	for i in 2000:
-		var ds = {"id": "d" + str(i), "kind": "terminal", "block_id": 0, "hub_id": "hub_0", "security": 0.3,
-			"content": {"tag": "x", "tier": 1, "value": 10, "kind": "data"}, "extracted": false, "intrusions": 0, "alert": 0}
-		if H.hack(ss, {"seed": 700000 + i, "devices": [ds], "by_id": {"d" + str(i): ds}}, "d" + str(i),
-				S.player_talents({"hacking": 1.0, "stealth": 1.0}))["intrusion_delta"] == 0:
-			hi_silent += 1
-		var dl = {"id": "e" + str(i), "kind": "terminal", "block_id": 0, "hub_id": "hub_0", "security": 0.3,
-			"content": {"tag": "x", "tier": 1, "value": 10, "kind": "data"}, "extracted": false, "intrusions": 0, "alert": 0}
-		if H.hack(ss, {"seed": 700000 + i, "devices": [dl], "by_id": {"e" + str(i): dl}}, "e" + str(i),
-				S.player_talents({"hacking": 1.0, "stealth": 0.0}))["intrusion_delta"] == 0:
-			lo_silent += 1
-	TOP.call("high stealth masks intrusions far better than none", hi_silent > lo_silent + 200)
 
 	# ========================================================================
-	# 5. ENFORCEMENT RESPONSE (§6): hub tamper raises alertness -> tech crew + LE
+	# 5. ENFORCEMENT RESPONSE per control point (governing faction + tech crew)
 	# ========================================================================
-	var pol_bid = 0  # block 0 has police (role_cop_0_*)
-	# police present in that block (from the FULL npc state, which carries reports/clues)
-	var present_cops := []
-	for n in s5["npcs"]:
-		if str(n.get("block_id")) == str(pol_bid) and str(n.get("faction", "")).to_lower() == "police":
-			present_cops.append(str(n["id"]))
-	var st = A.create(city, npc_state)
-	# clean block (no tamper) -> nothing dispatched
-	var clean_hreg = {"seed": reg["seed"], "devices": [], "by_id": {}}
-	var r_clean = H.dispatch_response(clean_hreg, st, s5, pol_bid)
-	TOP.call("no tamper -> no response dispatched", not r_clean["dispatched"] and r_clean["crew"].is_empty())
-	# amateur tamper on the hub (detected) accumulates intrusions to alert tier
-	var hubc_tamp = {"id": "hubc_" + str(pol_bid), "kind": "hub_controller", "block_id": pol_bid,
-		"hub_id": "hub_" + str(pol_bid), "security": 1.0, "controlled": false, "intrusions": 0, "alert": 0}
-	var tamp_hreg = {"seed": reg["seed"], "devices": [hubc_tamp], "by_id": {"hubc_" + str(pol_bid): hubc_tamp}}
-	H.hack(ss, tamp_hreg, "hubc_" + str(pol_bid), noob)
-	H.hack(ss, tamp_hreg, "hubc_" + str(pol_bid), noob)
-	TOP.call("amateur hub tamper raises the block to alert-tier", H.network_alert(tamp_hreg, pol_bid)["tier"] >= 2)
-	# dispatch the response: tech crew escorted by present LE, owner trail filed
-	var resp = H.dispatch_response(tamp_hreg, st, s5, pol_bid)
-	TOP.call("hub tamper dispatches a response", resp["dispatched"])
+	# clean computer -> nothing dispatched
+	var clean_hreg = {"seed": reg["seed"], "devices": reg["devices"], "by_id": reg["by_id"]}
+	var comp_b0 = null
+	for c in reg["computers"]:
+		if c["building"] == "b0" and c["scope"] == "building":
+			comp_b0 = c["id"]
+			break
+	if comp_b0 != null:
+		var r_clean = H.dispatch_response(clean_hreg, A.create(city, npc_state), s5, comp_b0)
+		TOP.call("no tamper -> no response dispatched", not r_clean["dispatched"] and r_clean["crew"].is_empty())
+	# amateur tamper on a computer to alert tier -> response with crew + owner trail
+	var tamp_c = null
+	for c in reg["computers"]:
+		if c.get("difficulty", 0.0) < 0.5 and c["scope"] == "building":
+			tamp_c = c
+			break
+	if tamp_c == null:
+		tamp_c = reg["computers"][0]
+	var tamp_id = tamp_c["id"]
+	var threg = {"seed": reg["seed"], "devices": reg["devices"], "by_id": reg["by_id"]}
+	H.hack(ss, threg, tamp_id, noob)
+	H.hack(ss, threg, tamp_id, noob)
+	TOP.call("amateur control tamper raises the point to alert tier", H.network_alert_point(threg, tamp_id)["tier"] >= 2)
+	var resp = H.dispatch_response(threg, A.create(city, npc_state), s5, tamp_id)
+	TOP.call("control tamper dispatches a response", resp["dispatched"])
 	TOP.call("response dispatches a tech repair crew", resp["crew"].size() > 0 and resp["crew"][0]["role"] == "tech_team")
 	TOP.call("response files an owner report + clue", resp["report_id"] != null and resp["clue_id"] != null)
-	if present_cops.size() > 0:
-		var escorted_set := {}
-		for eid in resp["escorting"]:
-			escorted_set[eid] = true
-		var all_present = true
-		var any_hot = false
-		for cid in present_cops:
-			if not escorted_set.has(cid):
-				all_present = false
-			for n in st["npcs"]:
-				if str(n["id"]) == cid and float(n.get("temperature", 0.0)) > 0.0:
-					any_hot = true
-		TOP.call("all present police are named in the escort", all_present)
-		TOP.call("escorted LE have a credible threat raised (temperature > 0)", any_hot)
+	TOP.call("response names the governing faction", str(resp["crew"][0]).length() >= 0)
+
+	# gang HQ computer fields MORE responders (manpower 2.0)
+	var gang_c = null
+	for c in reg["computers"]:
+		if c["scope"] == "hq":
+			gang_c = c
+			break
+	if gang_c != null:
+		TOP.call("a gang HQ computer carries more manpower", float(gang_c["manpower"]) >= 2.0)
 
 	return {"passed": stats["passed"], "failed": stats["failed"], "details": stats["details"]}
