@@ -39,6 +39,8 @@
 
 const UTILS := ["power", "data", "water", "heat"]
 
+static func _topo() -> Object: return load("res://scripts/core/Topology.gd")
+
 # weapon -> damage dealt to an exposed utility connection (§5.1)
 const WEAPON_DMG := {
 	"unarmed": 1, "blunt": 1, "knife": 1, "sword": 2,
@@ -163,7 +165,9 @@ static func build(city: Dictionary, buildings: Array, connectors: Array, skywalk
 		# cameras (corporate / police / gang / wealthy) — needs BOTH paths
 		if _has_camera(b):
 			var cam = "cam_" + b["id"]
+			var cc = _topo().block_center(int(b["block_id"]))
 			_add_comp(g, {"id": cam, "kind": "device", "block": b["block_id"], "building": b["id"],
+				"x": cc[0], "y": cc[1],
 				"device": "camera", "fail_mode": null, "produces": [],
 				"requires": ["power", "data"], "durability": 3, "max_durability": 3, "repairable": true,
 				"wealth": b["wealth"], "damage": 0.0, "repair_progress": 0.0,
@@ -218,11 +222,13 @@ static func build(city: Dictionary, buildings: Array, connectors: Array, skywalk
 		var ts = "sig_" + str(idx)
 		_add_comp(g, {"id": sl, "kind": "device", "block": bid, "building": null,
 			"device": "street_light", "fail_mode": null, "produces": [],
+			"x": it["x"], "y": it["y"],
 			"requires": ["power"], "durability": 3, "max_durability": 3, "repairable": true,
 			"wealth": wealth, "damage": 0.0, "repair_progress": 0.0,
 			"supplied": [], "outage": false})
 		_add_comp(g, {"id": ts, "kind": "device", "block": bid, "building": null,
 			"device": "traffic_signal", "fail_mode": null, "produces": [],
+			"x": it["x"], "y": it["y"],
 			"requires": ["power"], "durability": 3, "max_durability": 3, "repairable": true,
 			"wealth": wealth, "damage": 0.0, "repair_progress": 0.0,
 			"supplied": [], "outage": false})
