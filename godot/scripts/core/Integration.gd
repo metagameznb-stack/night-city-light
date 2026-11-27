@@ -51,7 +51,7 @@ static func build_world(seed: int) -> Dictionary:
 	var npc_full = _npcs().create(city, seed)
 	var npc_state := {"seed": seed, "npcs": npc_full["npcs"], "ephemerals": npc_full["ephemerals"]}
 	var bg = _build().generate(city)
-	var g = _utils().build(city, bg["buildings"], bg["connectors"], bg["skywalks"])
+	var g = _utils().build(city, bg["buildings"], bg["connectors"], bg["skywalks"], bg["tunnels"])
 	_utils().propagate(g)
 	var aware = _aware().create(city, npc_state)
 	var crime = _crime().create(city, npc_state)

@@ -18,7 +18,7 @@ scripts/
     Persistence.gd     # base state + categorized delta log, JSON round-trip (§2.1)
     Topology.gd        # city topology: roads, districts, wealth, factions, utility, landmarks (M2)
     Buildings.gd       # per-block buildings + interior grammar + vertical connectors (M3)
-    Utilities.gd       # utility supply graph + damage propagation + repair (M4)
+    Utilities.gd       # utility supply graph + damage propagation + repair; §18 terminals (power/data/water/heat), armour/hidden per building, data backup gens, market connectors (nearest building trunk or manhole)
     NPCs.gd            # NPC identities, roles, schedules, business memory (M5)
     Nav.gd             # 3-layer nav graph + A* pathfinding + damage re-routing (M6)
     Awareness.gd       # dispositions, morale, memory, retreat, alliances (M7)
@@ -205,4 +205,5 @@ These cost real time; they are now baked into the code above.
     tier, flag or list-entry is actually active.
 34. **Godot 4.7 dropped the `K_*` globals and bare `Key.UP`.** The key constants are now `Key.KEY_UP`, `Key.KEY_DOWN`, `Key.KEY_W`/`Key.KEY_A`/`Key.KEY_S`/`Key.KEY_D` (the `K_UP`/`K_W` names and the bare `Key.UP` are gone). Hardcode a `Key.KEY_*` map for input.
 35. **`CanvasLayer`/`Layer` does not expose `draw_rect` in 4.7.** Canvas-draw methods and `queue_redraw` live on `Node`/`CanvasItem`; a drawing overlay needs a `Node2D` base (as `RenderView.gd` and `HUD.gd` do), not `CanvasLayer`.
-36. **`and`/`or` in GDScript do NOT behave like Python booleans — they return a typed value coerced to bool in expression position.** `x and dict` yields a `bool`, not `dict`, so `Topo.influence(x and city, ...)` passes a bool where a `Dictionary` is expected → "Invalid type in function 'influence'... Cannot convert argument 1 from bool to Dictionary". Pass the plain object. **There is no `try`/`except` in GDScript** — a script error (wrong arg type, missing property) aborts the running function and surfaces as a `SCRIPT ERROR` on stderr; to prove "no crash on sparse state" assert the returned state is well-formed (e.g. `safe.has("block_id")`), never wrap a call in try/except.
+36. **Don't wrap a `void` method in a ternary** (`f() if c else g`). Godot reports "Trying to get a return value of a method that returns 'void'" — the ternary tries to use the method's (nonexistent) result. Use a plain `if/else` statement.
+37. **`and`/`or` in GDScript do NOT behave like Python booleans — they return a typed value coerced to bool in expression position.** `x and dict` yields a `bool`, not `dict`, so `Topo.influence(x and city, ...)` passes a bool where a `Dictionary` is expected → "Invalid type in function 'influence'... Cannot convert argument 1 from bool to Dictionary". Pass the plain object. **There is no `try`/`except` in GDScript** — a script error (wrong arg type, missing property) aborts the running function and surfaces as a `SCRIPT ERROR` on stderr; to prove "no crash on sparse state" assert the returned state is well-formed (e.g. `safe.has("block_id")`), never wrap a call in try/except.
