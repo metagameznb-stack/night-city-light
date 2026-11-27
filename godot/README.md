@@ -1,6 +1,6 @@
 # NIGHT CITY LIGHT — Godot project
 
-Godot 4.7.2 project scaffold + deterministic core through M17 (topology, buildings, utilities, NPCs, navigation, awareness, combat, inventory, economy, crime, faction strategy, vehicles, property, quests, narrative LLM, quest givers, rendering/streaming, UI/HUD). See `../PLAN.md`
+Godot 4.7.2 project scaffold + deterministic core through M18 (topology, buildings, utilities, NPCs, navigation, awareness, combat, inventory, economy, crime, faction strategy, vehicles, property, quests, narrative LLM, quest givers, rendering/streaming, UI/HUD, cross-module integration). See `../PLAN.md`
 for the full modular build plan and estimates.
 
 ## Layout
@@ -39,6 +39,7 @@ scripts/
     RenderView.gd      # Node2D: paints Renderer.renderables() as coloured rects (§16 presentation)
     UIState.gd         # HUD-state projection: status/inventory/comms/map/quest/dialogue/progress/vehicle/clock panels + input resolution (§17)
     HUD.gd             # Node2D: paints UIState.build() as ratio-encoded bars; routes Godot input through the keymap (§17 presentation)
+    Integration.gd     # cross-module consistency harness: one world, shared state — power/crime/comms/damage flow between systems (§18)
     Boot.gd            # game entry point
 tests/
   DetTest.gd           # determinism / hashing / PRNG / state authority (static verify())
@@ -60,6 +61,7 @@ tests/
   QuestsTest.gd          # §11 quests: typed grammar + deterministic binding to real entities/fallbacks + continuity (redirect, never block) + ask_for_directions
   RendererTest.gd        # §2.1/§16 draw-range streaming, load/unload, approach generation, camera + layer culling, determinism
   UIStateTest.gd         # §17 HUD: every panel data source, cursor clamp, search/hack bars, vehicle overlay, keymap input resolution, determinism
+  IntegrationTest.gd     # §18 cross-module consistency: gunfire→route/escalate, utility cut→cameras/comms/HUD, cop threat→response, crime→faction pressure, combat→HUD, control + empty-npc integrity
   SmokeMainLoop.gd     # headless orchestrator (MainLoop, writes /tmp/ncl_test_result.txt)
 ```
 
@@ -203,3 +205,4 @@ These cost real time; they are now baked into the code above.
     tier, flag or list-entry is actually active.
 34. **Godot 4.7 dropped the `K_*` globals and bare `Key.UP`.** The key constants are now `Key.KEY_UP`, `Key.KEY_DOWN`, `Key.KEY_W`/`Key.KEY_A`/`Key.KEY_S`/`Key.KEY_D` (the `K_UP`/`K_W` names and the bare `Key.UP` are gone). Hardcode a `Key.KEY_*` map for input.
 35. **`CanvasLayer`/`Layer` does not expose `draw_rect` in 4.7.** Canvas-draw methods and `queue_redraw` live on `Node`/`CanvasItem`; a drawing overlay needs a `Node2D` base (as `RenderView.gd` and `HUD.gd` do), not `CanvasLayer`.
+36. **`and`/`or` in GDScript do NOT behave like Python booleans — they return a typed value coerced to bool in expression position.** `x and dict` yields a `bool`, not `dict`, so `Topo.influence(x and city, ...)` passes a bool where a `Dictionary` is expected → "Invalid type in function 'influence'... Cannot convert argument 1 from bool to Dictionary". Pass the plain object. **There is no `try`/`except` in GDScript** — a script error (wrong arg type, missing property) aborts the running function and surfaces as a `SCRIPT ERROR` on stderr; to prove "no crash on sparse state" assert the returned state is well-formed (e.g. `safe.has("block_id")`), never wrap a call in try/except.
