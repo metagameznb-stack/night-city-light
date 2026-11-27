@@ -83,6 +83,14 @@ static func appraise(ss: Dictionary, actor_talents: Dictionary, container_key: S
 	return {"success": res["success"], "rank": res["rank"],
 		"restricted_stolen": restricted, "trend": trend}
 
+# Total search time in seconds (§6): base - 10ms/skill-level, floor 0.5s, +10s
+# per alerted witness. Pure — the same value the HUD progress bar computes from.
+static func search_time(actor_talents: Dictionary, witnesses: int = 0) -> float:
+	var st = float(actor_talents.get("search", 0.5))
+	var level = maxi(1, int(st * 100))
+	var t = clampf(SEARCH_BASE - TIME_PER_LEVEL * float(level), SEARCH_FLOOR, SEARCH_BASE)
+	return t + WITNESS_TIME * float(witnesses)
+
 # --- the search itself -------------------------------------------------------
 
 # Search an *accessed* container. `witness_ids` are NPCs nearby who could hear.
@@ -100,11 +108,8 @@ static func search(ss: Dictionary, container: Dictionary, actor_talents: Diction
 			"items": container.get("items", []), "witnessed": [], "rank": null}
 
 	# time: base - 10ms/skill-level, floor 0.5s, +10s per alerted witness (§6)
-	var st = float(actor_talents.get("search", 0.5))
-	var level = maxi(1, int(st * 100))
-	var t = clampf(SEARCH_BASE - TIME_PER_LEVEL * float(level), SEARCH_FLOOR, SEARCH_BASE)
 	var witnessed := _witness_awareness(ss, container, actor_talents, witness_ids)
-	t += WITNESS_TIME * float(witnessed.size())
+	var t = search_time(actor_talents, int(witnessed.size()))
 
 	# the search check (clutter = object modifier; district handled by caller)
 	var res = _skills().resolve(ss["seed"], actor_talents, "search",

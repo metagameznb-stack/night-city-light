@@ -1,6 +1,6 @@
 # NIGHT CITY LIGHT — Godot project
 
-Godot 4.7.2 project scaffold + deterministic core through M16 (topology, buildings, utilities, NPCs, navigation, awareness, combat, inventory, economy, crime, faction strategy, vehicles, property, quests, narrative LLM, quest givers, rendering/streaming). See `../PLAN.md`
+Godot 4.7.2 project scaffold + deterministic core through M17 (topology, buildings, utilities, NPCs, navigation, awareness, combat, inventory, economy, crime, faction strategy, vehicles, property, quests, narrative LLM, quest givers, rendering/streaming, UI/HUD). See `../PLAN.md`
 for the full modular build plan and estimates.
 
 ## Layout
@@ -24,7 +24,7 @@ scripts/
     Awareness.gd       # dispositions, morale, memory, retreat, alliances (M7)
     Combat.gd          # HP, weapon outcomes, armour, cyberware, status, cover/suppression, kit time reduction (§5, §6)
     Inventory.gd       # carry, inventory (§6)
-    Search.gd          # search & loot, appraisal reveal (§6)
+    Search.gd          # search & loot, appraisal reveal, shared search_time() HUD bar (§6)
     Stealth.gd         # detection & stealth (§6)
     Locks.gd           # mechanical/electronic locks (§6)
     Hacks.gd           # hacking: data/lore, device access, intrusion response (§6)
@@ -36,7 +36,9 @@ scripts/
     Property.gd        # property registry + security ladder: ownership, hardware, upkeep, grievance (§10)
     Quests.gd          # quest grammar + deterministic target binding + continuity + locators/ask_for_directions (§11)
     Renderer.gd        # draw-range streaming + camera + layer culling + renderables (§2.1, §16)
-    RenderView.gd      # Node2D: paints Renderer.renderables() as economical coloured rects (§16 presentation)
+    RenderView.gd      # Node2D: paints Renderer.renderables() as coloured rects (§16 presentation)
+    UIState.gd         # HUD-state projection: status/inventory/comms/map/quest/dialogue/progress/vehicle/clock panels + input resolution (§17)
+    HUD.gd             # Node2D: paints UIState.build() as ratio-encoded bars; routes Godot input through the keymap (§17 presentation)
     Boot.gd            # game entry point
 tests/
   DetTest.gd           # determinism / hashing / PRNG / state authority (static verify())
@@ -57,6 +59,7 @@ tests/
   PropertyTest.gd        # §10 property: ownership + security ladder, compatible-entry hardware, debt-paced upgrades, grievance survives transfer
   QuestsTest.gd          # §11 quests: typed grammar + deterministic binding to real entities/fallbacks + continuity (redirect, never block) + ask_for_directions
   RendererTest.gd        # §2.1/§16 draw-range streaming, load/unload, approach generation, camera + layer culling, determinism
+  UIStateTest.gd         # §17 HUD: every panel data source, cursor clamp, search/hack bars, vehicle overlay, keymap input resolution, determinism
   SmokeMainLoop.gd     # headless orchestrator (MainLoop, writes /tmp/ncl_test_result.txt)
 ```
 
@@ -198,3 +201,5 @@ These cost real time; they are now baked into the code above.
     with a key present but `false` reads as "installed" if you test `.has(t)` —
     test the value (`bool(tiers.get(t, false))`) when deciding whether a security
     tier, flag or list-entry is actually active.
+34. **Godot 4.7 dropped the `K_*` globals and bare `Key.UP`.** The key constants are now `Key.KEY_UP`, `Key.KEY_DOWN`, `Key.KEY_W`/`Key.KEY_A`/`Key.KEY_S`/`Key.KEY_D` (the `K_UP`/`K_W` names and the bare `Key.UP` are gone). Hardcode a `Key.KEY_*` map for input.
+35. **`CanvasLayer`/`Layer` does not expose `draw_rect` in 4.7.** Canvas-draw methods and `queue_redraw` live on `Node`/`CanvasItem`; a drawing overlay needs a `Node2D` base (as `RenderView.gd` and `HUD.gd` do), not `CanvasLayer`.

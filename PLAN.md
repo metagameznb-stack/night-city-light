@@ -28,6 +28,8 @@
 |||| M15 | Quest/narrative framework + narrative LLM (read-only) + **M15 addendum — quest givers** | ✅ done | **5148/5148** smoke tests pass (20 suites); §15 context compactor snapshots only true player-visible facts; runtime local gateway :8084; phased rollout (ambient reactions → validated quest leads); the addendum builds `scripts/core/OrgGoals.gd`: ONE quest giver per **(block, goal-archetype)** from that archetype's present NPCs on a **modified percentile** (baseline 0.50). Four archetypes: **org** (police/corp/gang reps — HQ presence + distance matter), **vendor** (owners — market traffic bonus), **fixer**, and **civilian** (residents/workers — need scales inversely with block wealth, so a cold apartment in a poor block reaches for a solution). `type_of()` classifies role→archetype; `derive_goals(giver_type, wealth, temp)` is pure and deterministic: goals = the archetype's WHAT (vendors get-rich/build-franchise, fixers make-money/become-top, civilians improve-living/stay-safe), methods coloured by temperature (high→aggressive, low→soft) and ambition tiered street/mid/high by block wealth. Vendors/fixers/civilians are now first-class task sources, not just org reps, and an org rep + a vendor/fixer/civilian can share one block. Surfaced to the narrative layer via compactor `givers`/`target_goals` + `_template` goal flavour. Verified `tests/OrgGoalsTest.gd` (42 assertions); cross-process byte-identical.
 |||| M16 | Rendering, camera, streaming/draw range | ✅ done | **5148/5148** smoke tests pass (20 suites); `scripts/core/Renderer.gd` is a thin reader over Topology (§13): `player_block` (nearest), `draw_range` (sorted centre-to-centre by distance), `update` streaming engine that loads blocks on approach / unloads them at the edge and generates interiors on a wider APPROACH frontier (cumulative, never un-built) — §2.1; `on_screen` camera cull + `cull_layer` active-floor culling; fixed draw/approach radii (§16: exact LOD is P2). Verified `tests/RendererTest.gd` (18 assertions: player-block nearest, draw-radius bound, distance ordering, monotonic radius, load/unload/generation-cumulative, camera on/off-screen, layer cull subset, cross-process byte-identical streaming trajectory).
 
+||||| M17 | UI, HUD, menus | ✅ done | **5199/5199** smoke tests pass (21 suites); `scripts/core/UIState.gd` — pure HUD-state projection (`build(world)` → status/inventory/comms/map/quest/dialogue/progress/vehicle/clock panels, `resolve_key`/`menu_nav`/`menu_select`/`fingerprint`); status HP reads the authoritative `Combat.gd` profile, inventory uses `Inventory.gd` carry math, quest filters the `Quests.gd` grammar, progress bars read real `Search.gd.search_time` + `Hacks.gd` device security/alert tier, vehicle overlay reads `Vehicles.gd`. `scripts/core/HUD.gd` — Node2D presentation half consuming the projection, routing Godot input through the keymap (never `chr()`); Godot 4.7 `Key.KEY_*` form baked in. Verified `tests/UIStateTest.gd` (49 assertions: every panel data source, cursor both-bound clamp, search/hack bar math, vehicle overlay, input resolution incl. empty/`{}` guards, partial-state safety, cross-process byte-identical HUD). `Search.gd` gains shared `search_time()`. Cross-process byte-identical.
+
 Full detail (scope, key spec rules, verification, estimate per module) is below.
 
 ---
@@ -78,7 +80,7 @@ M7 Awareness/group      M8 Combat/HP/armour/M10 Economy      │
       M9 Inventory  M12 Vehicles   M13 Property
                                        │
                                        ▼
-M15 LLM contract ◀── M14 Quest grammar ──▶ M16 Rendering / M17 UI
+M15 LLM contract ◀── M14 Quest grammar ──▶ M16 Rendering ✓ / M17 UI ✓
                                        │
                                        ▼
 M18 Integration ──▶ M19 Balancing ──▶ M20 Edge-case QA matrix
@@ -218,9 +220,11 @@ Foundation (M0–M1) and generation (M2–M5) must be solid before simulation, b
 - `scripts/core/Renderer.gd` — thin reader over Topology (§13); pure/deterministic, no RNG. `player_block` (nearest block to world pos), `draw_range` (blocks within radius, sorted centre-to-centre by distance then id for deterministic load order), `update` streaming engine: loads blocks on approach, unloads at the edge, and generates interiors on a wider **APPROACH** frontier (cumulative — approach never un-generates). `on_screen` camera cull (within view radius) + `cull_layer` active-floor culling (basement/ground/skywork). Fixed DRAW_RADIUS=3 / APPROACH_RADIUS=4 block units (§16: procedural LOD & exact draw range are P2 — start with a fixed draw range, expand later). The actual 2D-isometric draw (economical coloured rects by wealth/zoning) is a separate node consuming these sets.
 - Verification: `tests/RendererTest.gd` (18 assertions) — player-block nearest, draw-radius bound + non-decreasing distance ordering, monotonic with radius, streaming load/unload + cumulative generation, camera on/off-screen, layer-cull subset, and cross-process byte-identical streaming trajectory. Full smoke **5148/5148**, byte-identical across two Godot processes.
 
-**M17 — UI, HUD, menus** *(8–14h)*
-- HP/status, inventory, comms, map, dialogue/quest UI, search/hack progress bars, vehicle controls overlay.
-- Verification: screen-read each HUD state; input (arrow keys via keymap, not `chr()`) resolves correctly.
+**M17 — UI, HUD, menus** *(8–14h)* — ✅ **DONE**
+- `scripts/core/UIState.gd` — pure HUD-state projection of a `world` dict. `build(world)` yields typed panels: **status** (HP/armor/heat/money/speed-penalty/skills, HP read from the authoritative `Combat.gd` profile), **inventory** (weight/max_carry/load_ratio/overweight/immobilized via `Inventory.gd` carry math), **comms** (entries + unread), **map** (player block + all blocks sorted by distance, hq/landmark fields), **quest** (active list filtered from `Quests.gd` grammar + selected detail/clue blocks), **dialogue** (speaker/text/options with cursor clamped to `[0,count-1]`), **progress** (search bar from `Search.gd.search_time`; hack bar from real `Hacks.gd` device security + `network_alert` tier), **vehicle** overlay (speed/durability_ratio/windows/engine/stolen), **clock** (`GameClock.gd`), plus `selected_panel`, `resolve_key`, `menu_nav`, `menu_select`, `fingerprint`.
+- `scripts/core/HUD.gd` — the *presentation* half (like `RenderView.gd`): a `Node2D` that consumes `UIState.build()` and paints each panel as a ratio-encoded bar; routes Godot input through `UIState.resolve_key` (keymap → semantic action, never `chr()`). No RNG, no world mutation.
+- Input gotcha honoured: movement AND menu arrows resolve through the `KEYMAP` dict; selection clamps on **both** bounds so it can't escape the page. Godot 4.7 gotcha baked in: key constants are `Key.KEY_UP`/`Key.KEY_W`/… (the `K_*` globals and bare `Key.UP` are gone in 4.7).
+- Verification: `tests/UIStateTest.gd` (49 assertions) — every panel's data source, the cursor clamp, the search/hack bar math, the vehicle overlay, `resolve_key`/`menu_nav`/`menu_select` (incl. both-bound clamp + empty/`{}` guards), partial-state safety (`build({})` never crashes), and cross-process byte-identical HUD. `Search.gd` gains a shared `search_time()` (single source of truth with the progress bar). Full smoke **5199/5199**, byte-identical across two Godot processes.
 
 ### 🔧 Integration
 
@@ -247,16 +251,16 @@ Foundation (M0–M1) and generation (M2–M5) must be solid before simulation, b
 
 **Slice 1 — "Walk in, survive, get paid" (≈120–180h):** M0, M1, M2, M3, M4, M5, M6, M7, M8(combat core), M9, M16(render). Result: a small streamed city block you can walk through three layers, sneak past NPCs, fight with real weapon/armour/status rules, search & pick locks — *playable-and-rough beats rough-and-unplayable.*
 
-Then layer: M10 economy + M11 crime + M12 vehicles → a living district. Then M13/14/15 property/quests/LLM → persistent story. Then M17 UI, M18 integration, M19 balance, M20 QA → polished.
+Then layer: M10 economy + M11 crime + M12 vehicles → a living district. Then M13/14/15 property/quests/LLM → persistent story. M16 rendering + M17 UI/HUD done. Then M18 integration, M19 balance, M20 QA → polished.
 
 ## 6. Decisions (resolved) — these no longer block progress
 
 1. ✅ **Perspective: 2D top-down**, tested first (cheapest to fill the world, simplest projection to verify headlessly; isometric reserved for polish later). Gates only the *presentation* of M16's draw node and M17's HUD — the streaming/camera core (§2.1) is perspective-agnostic and already done.
 2. ✅ **Scope guardrail accepted:** persistence hooks built now, deep economy/quest/faction design deferred to P1/P2.
-3. ✅ **First milestone started** at M0 + M1 and has since run through **M16** (topology → rendering/streaming).
+3. ✅ **First milestone started** at M0 + M1 and has since run through **M17** (topology → rendering/streaming → UI/HUD).
 
 ## 7. Next step (my recommendation)
 
-Start **M17 UI/HUD** next (8–14h): with 2D top-down confirmed, the HUD is a screen-space overlay (HP/heat/money, inventory, comms, map, dialogue/quest log, search/hack progress bars) over the top-down view. Verification is headless: read HUD state each tick and assert the right panel is active; input via keymap (not `chr()`).
+Start **M18 Integration** next (12–20h): with M16 streaming + M17 HUD both done, wire the shared-state channels so the HUD reflects a live, interacting world — power/crime/witnesses/damage flowing between systems rather than scripted outcomes (§1). Verification: a scripted crisis (gunfire in a rich district → power cut → cameras down → police escalation) plays out via the systems; the HUD panels update as a consequence.
 
 Tell me to go and I'll scaffold it. ◕‿◕
