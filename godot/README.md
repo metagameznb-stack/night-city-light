@@ -1,7 +1,7 @@
 # NIGHT CITY LIGHT — Godot project
 
-Godot 4.7.2 project scaffold + deterministic core through M20 (topology, buildings, utilities, NPCs, navigation, awareness, combat, inventory, economy, crime, faction strategy, vehicles, property, quests, narrative LLM, quest givers, rendering/streaming, UI/HUD, cross-module integration, player entity, playable slice). See `../PLAN.md`
-for the full modular build plan and estimates.
+Godot 4.7.2 project scaffold + deterministic core through M20 (topology, buildings, utilities, NPCs, navigation, awareness, combat, inventory, economy, crime, faction strategy, vehicles, property, quests, narrative LLM, quest givers, rendering/streaming, UI/HUD, cross-module integration, player entity, playable slice). See
+`../PLAN.md` for the full modular build plan and estimates. See [`docs/DESIGN.md`](docs/DESIGN.md) for the single consolidated design doc — every section and module, with purpose / spec § / data model / invariants / usage / verification.
 
 ## Layout
 
