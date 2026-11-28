@@ -1,6 +1,6 @@
 # NIGHT CITY LIGHT — Godot project
 
-Godot 4.7.2 project scaffold + deterministic core through M19 (topology, buildings, utilities, NPCs, navigation, awareness, combat, inventory, economy, crime, faction strategy, vehicles, property, quests, narrative LLM, quest givers, rendering/streaming, UI/HUD, cross-module integration, player entity). See `../PLAN.md`
+Godot 4.7.2 project scaffold + deterministic core through M20 (topology, buildings, utilities, NPCs, navigation, awareness, combat, inventory, economy, crime, faction strategy, vehicles, property, quests, narrative LLM, quest givers, rendering/streaming, UI/HUD, cross-module integration, player entity, playable slice). See `../PLAN.md`
 for the full modular build plan and estimates.
 
 ## Layout
@@ -41,6 +41,7 @@ scripts/
     HUD.gd             # Node2D: paints UIState.build() as ratio-encoded bars; routes Godot input through the keymap (§17 presentation)
     Integration.gd     # cross-module consistency harness: one world, shared state — power/crime/comms/damage flow between systems (§18)
     PlayerEntity.gd    # the protagonist: neutral operator, day one — money/rep/movement(Nav)/schedule/quests/health; threads through Skills+Combat (§19)
+    GameLoop.gd        # M20 playable slice: deterministic frame — input→action→live HUD + camera + clock; bridges PlayerEntity ↔ UIState/Renderer
     Boot.gd            # game entry point
 tests/
   DetTest.gd           # determinism / hashing / PRNG / state authority (static verify())
@@ -64,6 +65,7 @@ tests/
   UIStateTest.gd         # §17 HUD: every panel data source, cursor clamp, search/hack bars, vehicle overlay, keymap input resolution, determinism
   IntegrationTest.gd     # §18 cross-module consistency: gunfire→route/escalate, utility cut→cameras/comms/HUD, cop threat→response, crime→faction pressure, combat→HUD, control + empty-npc integrity
   PlayerTest.gd          # §19 player entity: day-one operator identity, money/rep/movement(Nav)/schedule/quests/health, determinism, threads through Skills+Combat+Integration
+  GameLoopTest.gd        # §20 playable slice: HUD reflects the live player, camera follows street+indoors, directional movement in-city, enter ground hall, schedule home at night, determinism
   SmokeMainLoop.gd       # headless orchestrator (MainLoop, writes /tmp/ncl_test_result.txt)
 ```
 
