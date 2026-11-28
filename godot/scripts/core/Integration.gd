@@ -46,10 +46,14 @@ static func _hud() -> Object: return load("res://scripts/core/UIState.gd")
 # Assemble the whole world with every module reading the SAME seed so each derives
 # its own independent sub-seed ("npcs" for identities, "crime"/"awareness"/"combat"/
 # "faction"/"hacks" from the master). Returns the shared state under one key.
-static func build_world(seed: int) -> Dictionary:
+static func build_world(seed: int, player = null) -> Dictionary:
 	var city = _topo().create(seed)
 	var npc_full = _npcs().create(city, seed)
 	var npc_state := {"seed": seed, "npcs": npc_full["npcs"], "ephemerals": npc_full["ephemerals"]}
+	# the player (if any) joins the shared state so Combat attaches a profile to it
+	# and every channel reads the same protagonist.
+	if player != null:
+		npc_state["player"] = player
 	var bg = _build().generate(city)
 	var g = _utils().build(city, bg["buildings"], bg["connectors"], bg["skywalks"], bg["tunnels"])
 	_utils().propagate(g)
@@ -58,7 +62,8 @@ static func build_world(seed: int) -> Dictionary:
 	var combat = _combat().create(city, npc_state)
 	var faction = _faction().create(city, npc_state, aware, crime)
 	return {"seed": seed, "city": city, "npc_state": npc_state, "buildings": bg["buildings"],
-		"utils": g, "aware": aware, "crime": crime, "combat": combat, "faction": faction}
+		"utils": g, "aware": aware, "crime": crime, "combat": combat, "faction": faction,
+		"player": npc_state.get("player", null)}
 
 # --- the crisis ---------------------------------------------------------------
 

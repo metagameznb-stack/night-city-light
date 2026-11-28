@@ -113,6 +113,9 @@ static func create(city: Dictionary, npc_state: Dictionary) -> Dictionary:
 	cs["npcs"] = npcs
 	for n in npcs:
 		_attach(cs, n)
+	# the player is a living agent too — authoritative combat profile as well.
+	if npc_state.has("player") and npc_state["player"] is Dictionary:
+		_attach(cs, npc_state["player"])
 	return cs
 
 static func _derive(master: int, label: String) -> int:

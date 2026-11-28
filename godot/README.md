@@ -1,6 +1,6 @@
 # NIGHT CITY LIGHT — Godot project
 
-Godot 4.7.2 project scaffold + deterministic core through M18 (topology, buildings, utilities, NPCs, navigation, awareness, combat, inventory, economy, crime, faction strategy, vehicles, property, quests, narrative LLM, quest givers, rendering/streaming, UI/HUD, cross-module integration). See `../PLAN.md`
+Godot 4.7.2 project scaffold + deterministic core through M19 (topology, buildings, utilities, NPCs, navigation, awareness, combat, inventory, economy, crime, faction strategy, vehicles, property, quests, narrative LLM, quest givers, rendering/streaming, UI/HUD, cross-module integration, player entity). See `../PLAN.md`
 for the full modular build plan and estimates.
 
 ## Layout
@@ -40,6 +40,7 @@ scripts/
     UIState.gd         # HUD-state projection: status/inventory/comms/map/quest/dialogue/progress/vehicle/clock panels + input resolution (§17)
     HUD.gd             # Node2D: paints UIState.build() as ratio-encoded bars; routes Godot input through the keymap (§17 presentation)
     Integration.gd     # cross-module consistency harness: one world, shared state — power/crime/comms/damage flow between systems (§18)
+    PlayerEntity.gd    # the protagonist: neutral operator, day one — money/rep/movement(Nav)/schedule/quests/health; threads through Skills+Combat (§19)
     Boot.gd            # game entry point
 tests/
   DetTest.gd           # determinism / hashing / PRNG / state authority (static verify())
@@ -62,7 +63,8 @@ tests/
   RendererTest.gd        # §2.1/§16 draw-range streaming, load/unload, approach generation, camera + layer culling, determinism
   UIStateTest.gd         # §17 HUD: every panel data source, cursor clamp, search/hack bars, vehicle overlay, keymap input resolution, determinism
   IntegrationTest.gd     # §18 cross-module consistency: gunfire→route/escalate, utility cut→cameras/comms/HUD, cop threat→response, crime→faction pressure, combat→HUD, control + empty-npc integrity
-  SmokeMainLoop.gd     # headless orchestrator (MainLoop, writes /tmp/ncl_test_result.txt)
+  PlayerTest.gd          # §19 player entity: day-one operator identity, money/rep/movement(Nav)/schedule/quests/health, determinism, threads through Skills+Combat+Integration
+  SmokeMainLoop.gd       # headless orchestrator (MainLoop, writes /tmp/ncl_test_result.txt)
 ```
 
 ## Run the tests (headless, no display needed)
