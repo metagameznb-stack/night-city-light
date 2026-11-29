@@ -19,7 +19,7 @@ func _process(_delta: float) -> bool:
 		return false
 	_done = true
 
-	var suite := ["DetTest", "ClockTest", "PersistTest", "TopologyTest", "BuildingsTest", "UtilitiesTest", "NPCsTest", "NavTest", "AwarenessTest", "CombatTest", "M9Test", "HacksTest", "CrimeTest", "FactionStrategyTest", "EconomyTest",	"VehiclesTest", "PropertyTest",	"QuestsTest", "NarrativeTest", "OrgGoalsTest",	"RendererTest", "VisibilityTest", "UIStateTest", "IntegrationTest", "PlayerTest", "GameLoopTest"]
+	var suite := ["DetTest", "ClockTest", "PersistTest", "TopologyTest", "BuildingsTest", "UtilitiesTest", "NPCsTest", "NavTest", "AwarenessTest", "CombatTest", "M9Test", "HacksTest", "CrimeTest", "FactionStrategyTest", "EconomyTest",	"VehiclesTest", "PropertyTest",	"QuestsTest", "NarrativeTest", "OrgGoalsTest",	"RendererTest", "VisibilityTest", "UIStateTest",	"IntegrationTest", "PlayerTest", "GameLoopTest", "BalanceTest", "SeedTest", "VarietyTest"]
 	var total_pass := 0
 	var total_fail := 0
 	var block := ""
